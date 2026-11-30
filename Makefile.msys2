@@ -234,11 +234,13 @@ $(BUILD)/user_amd_polaris_rom_routes.o: user/drivers/amd_polaris_rom_routes.c us
 	$(CLANG) $(USER_CFLAGS) -c $< -o $@
 $(BUILD)/user_amd_polaris_rom_topology.o: user/drivers/amd_polaris_rom_topology.c user/drivers/amd_polaris_rom.h include/polaris_rom_protocol.h | $(BUILD)
 	$(CLANG) $(USER_CFLAGS) -c $< -o $@
+$(BUILD)/user_amd_polaris_rom_memory.o: user/drivers/amd_polaris_rom_memory.c user/drivers/amd_polaris_rom.h include/polaris_rom_protocol.h | $(BUILD)
+	$(CLANG) $(USER_CFLAGS) -c $< -o $@
 $(BUILD)/user_polaris_rom.o: user/polaris_rom.c user/drivers/amd_polaris_rom.h include/polaris_rom_protocol.h include/program_startup.h user/lib/syscall.h | $(BUILD)
 	$(CLANG) $(USER_CFLAGS) -c $< -o $@
-$(USER_POLARIS_ROM): $(BUILD)/user_crt0_startup.o $(BUILD)/user_syscall.o $(BUILD)/user_polaris_rom.o $(BUILD)/user_amd_polaris_rom.o $(BUILD)/user_amd_polaris_rom_routes.o $(BUILD)/user_amd_polaris_rom_topology.o user/display_service.ld Makefile.msys2
+$(USER_POLARIS_ROM): $(BUILD)/user_crt0_startup.o $(BUILD)/user_syscall.o $(BUILD)/user_polaris_rom.o $(BUILD)/user_amd_polaris_rom.o $(BUILD)/user_amd_polaris_rom_routes.o $(BUILD)/user_amd_polaris_rom_topology.o $(BUILD)/user_amd_polaris_rom_memory.o user/display_service.ld Makefile.msys2
 	mkdir -p $(dir $@)
-	$(LD) -m elf_x86_64 -nostdlib -static -T user/display_service.ld -o $@ $(BUILD)/user_crt0_startup.o $(BUILD)/user_syscall.o $(BUILD)/user_polaris_rom.o $(BUILD)/user_amd_polaris_rom.o $(BUILD)/user_amd_polaris_rom_routes.o $(BUILD)/user_amd_polaris_rom_topology.o
+	$(LD) -m elf_x86_64 -nostdlib -static -T user/display_service.ld -o $@ $(BUILD)/user_crt0_startup.o $(BUILD)/user_syscall.o $(BUILD)/user_polaris_rom.o $(BUILD)/user_amd_polaris_rom.o $(BUILD)/user_amd_polaris_rom_routes.o $(BUILD)/user_amd_polaris_rom_topology.o $(BUILD)/user_amd_polaris_rom_memory.o
 	$(CHECK_ELF_RELOCATIONS)
 
 $(BUILD)/user_polaris_font.o: kernel/font8x8.c kernel/font8x8.h kernel/types.h | $(BUILD)
@@ -246,18 +248,24 @@ $(BUILD)/user_polaris_font.o: kernel/font8x8.c kernel/font8x8.h kernel/types.h |
 $(BUILD)/user_amd_polaris_program.o: user/drivers/amd_polaris_program.c user/drivers/amd_polaris_program.h include/polaris_rebind_protocol.h include/amd_polaris_registers.h | $(BUILD)
 	$(CLANG) $(USER_CFLAGS) -c $< -o $@
 
+$(BUILD)/user_amd_polaris_dp.o: user/drivers/amd_polaris_dp.c user/drivers/amd_polaris_dp.h include/polaris_dp_protocol.h user/drivers/scanout_render.h include/scanout_layout.h | $(BUILD)
+	$(CLANG) $(USER_CFLAGS) -c $< -o $@
+
 $(BUILD)/user_amd_polaris_vtotal.o: user/drivers/amd_polaris_vtotal.c user/drivers/amd_polaris_vtotal.h include/polaris_vtotal_protocol.h include/polaris_vertical_protocol.h | $(BUILD)
 	$(CLANG) $(USER_CFLAGS) -c $< -o $@
 
-$(BUILD)/user_polaris_native.o: user/polaris_native.c user/drivers/amd_polaris_plane.h include/polaris_native_protocol.h include/polaris_plane_protocol.h include/amd_polaris_registers.h include/program_startup.h kernel/font8x8.h user/drivers/amd_polaris_program.h include/polaris_rebind_protocol.h user/drivers/amd_polaris_vtotal.h include/polaris_vtotal_protocol.h | $(BUILD)
+$(BUILD)/user_scanout_render.o: user/drivers/scanout_render.c user/drivers/scanout_render.h include/scanout_layout.h kernel/font8x8.h | $(BUILD)
+	$(CLANG) $(USER_CFLAGS) -c $< -o $@
+
+$(BUILD)/user_polaris_native.o: user/polaris_native.c user/drivers/amd_polaris_plane.h include/polaris_native_protocol.h include/polaris_plane_protocol.h include/amd_polaris_registers.h include/program_startup.h kernel/font8x8.h user/drivers/amd_polaris_program.h include/polaris_rebind_protocol.h user/drivers/amd_polaris_vtotal.h include/polaris_vtotal_protocol.h user/drivers/amd_polaris_dp.h include/polaris_dp_protocol.h user/drivers/scanout_render.h include/scanout_layout.h | $(BUILD)
 	$(CLANG) $(USER_CFLAGS) -DPOLARIS_NATIVE_ROLE=1 -c $< -o $@
-$(BUILD)/user_polaris_rescue.o: user/polaris_native.c user/drivers/amd_polaris_plane.h include/polaris_native_protocol.h include/polaris_plane_protocol.h include/amd_polaris_registers.h include/program_startup.h kernel/font8x8.h user/drivers/amd_polaris_program.h include/polaris_rebind_protocol.h user/drivers/amd_polaris_vtotal.h include/polaris_vtotal_protocol.h | $(BUILD)
+$(BUILD)/user_polaris_rescue.o: user/polaris_native.c user/drivers/amd_polaris_plane.h include/polaris_native_protocol.h include/polaris_plane_protocol.h include/amd_polaris_registers.h include/program_startup.h kernel/font8x8.h user/drivers/amd_polaris_program.h include/polaris_rebind_protocol.h user/drivers/amd_polaris_vtotal.h include/polaris_vtotal_protocol.h user/drivers/amd_polaris_dp.h include/polaris_dp_protocol.h user/drivers/scanout_render.h include/scanout_layout.h | $(BUILD)
 	$(CLANG) $(USER_CFLAGS) -DPOLARIS_NATIVE_ROLE=2 -c $< -o $@
-$(USER_POLARIS_NATIVE): $(BUILD)/user_polaris_native.o $(BUILD)/user_polaris_font.o $(BUILD)/user_amd_polaris_plane.o $(BUILD)/user_amd_polaris_program.o $(BUILD)/user_amd_polaris_vtotal.o $(BUILD)/user_crt0_startup.o $(BUILD)/user_syscall.o user/display_service.ld Makefile.msys2
+$(USER_POLARIS_NATIVE): $(BUILD)/user_polaris_native.o $(BUILD)/user_scanout_render.o $(BUILD)/user_polaris_font.o $(BUILD)/user_amd_polaris_plane.o $(BUILD)/user_amd_polaris_program.o $(BUILD)/user_amd_polaris_vtotal.o $(BUILD)/user_amd_polaris_dp.o $(BUILD)/user_crt0_startup.o $(BUILD)/user_syscall.o user/display_service.ld Makefile.msys2
 	mkdir -p $(dir $@)
 	$(LD) -m elf_x86_64 -nostdlib -static -T user/display_service.ld -o $@ $(filter %.o,$^)
 	$(CHECK_ELF_RELOCATIONS)
-$(USER_POLARIS_RESCUE): $(BUILD)/user_polaris_rescue.o $(BUILD)/user_polaris_font.o $(BUILD)/user_amd_polaris_plane.o $(BUILD)/user_amd_polaris_program.o $(BUILD)/user_amd_polaris_vtotal.o $(BUILD)/user_crt0_startup.o $(BUILD)/user_syscall.o user/display_service.ld Makefile.msys2
+$(USER_POLARIS_RESCUE): $(BUILD)/user_polaris_rescue.o $(BUILD)/user_scanout_render.o $(BUILD)/user_polaris_font.o $(BUILD)/user_amd_polaris_plane.o $(BUILD)/user_amd_polaris_program.o $(BUILD)/user_amd_polaris_vtotal.o $(BUILD)/user_amd_polaris_dp.o $(BUILD)/user_crt0_startup.o $(BUILD)/user_syscall.o user/display_service.ld Makefile.msys2
 	mkdir -p $(dir $@)
 	$(LD) -m elf_x86_64 -nostdlib -static -T user/display_service.ld -o $@ $(filter %.o,$^)
 	$(CHECK_ELF_RELOCATIONS)
@@ -655,6 +663,7 @@ $(BUILD)/kernel/polaris_native.o $(BUILD)/kernel/polaris_watch.o $(BUILD)/kernel
 $(BUILD)/kernel/polaris_native.o $(BUILD)/kernel/polaris_watch.o $(BUILD)/kernel/polaris_link_capture.o: KERNEL_CPPFLAGS += -DJCOS_POLARIS_NATIVE_WRITE=$(POLARIS_NATIVE_WRITE)
 
 $(BUILD)/kernel/polaris_link_capture.o: Makefile.msys2 include/polaris_link_protocol.h include/polaris_timing_protocol.h include/polaris_vertical_protocol.h kernel/polaris_link.h
+$(BUILD)/kernel/polaris_link_capture.o $(BUILD)/kernel/polaris_mmio.o $(BUILD)/kernel/polaris_memory_map.o $(BUILD)/kernel/tests/polaris_memory_map_test.o: kernel/polaris_memory_map.h
 
 $(KERNEL): $(BUILD)/arch.o $(KERNEL_C_OBJECTS) kernel/linker.ld Makefile.msys2
 	$(LD) -m elf_x86_64 -pie -Bsymbolic --no-dynamic-linker --no-undefined -nostdlib \
@@ -777,3 +786,35 @@ test-polaris-stream:
 	$(PYTHON) tools/test_polaris_stream.py --cc $(CLANG) --build-dir $(BUILD)/host-tests
 
 $(BUILD)/kernel/tests/polaris_stream_test.o: kernel/tests/polaris_stream_fixture.h include/polaris_stream_protocol.h include/register_probe_protocol.h
+
+.PHONY: test-polaris-dp
+test-polaris-dp:
+	$(PYTHON) tools/test_polaris_dp.py --cc $(CLANG) --build-dir $(BUILD)/host-tests
+
+.PHONY: test-scanout-layout
+test-scanout-layout:
+	$(PYTHON) tools/test_scanout_layout.py --cc $(CLANG) --build-dir $(BUILD)/scanout-layout-host
+
+.PHONY: test-scanout-memory
+test-scanout-memory:
+	$(PYTHON) tools/test_scanout_memory.py --cc $(CLANG) --build-dir $(BUILD)/scanout-memory-host
+
+.PHONY: test-scanout-binding
+test-scanout-binding:
+	$(PYTHON) tools/test_scanout_binding.py --cc $(CLANG) --build-dir $(BUILD)/scanout-binding-host
+
+.PHONY: test-polaris-memory-map
+test-polaris-memory-map:
+	$(PYTHON) tools/test_polaris_memory_map.py --cc $(CLANG) --build-dir $(BUILD)/memory-map-host
+
+.PHONY: test-polaris-reservation
+test-polaris-reservation:
+	$(PYTHON) tools/test_polaris_reservation.py --cc $(CLANG) --build-dir $(BUILD)/reservation-host
+
+.PHONY: test-polaris-vm
+test-polaris-vm:
+	$(PYTHON) tools/test_polaris_vm.py --cc $(CLANG) --build-dir $(BUILD)/vm-host
+
+.PHONY: test-polaris-engine
+test-polaris-engine:
+	$(PYTHON) tools/test_polaris_engine.py --cc $(CLANG) --build-dir $(BUILD)/engine-host

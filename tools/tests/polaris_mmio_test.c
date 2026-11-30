@@ -36,15 +36,16 @@ static PciAssignment assignment;
 static AddressSpace kernel;
 static bool exited, supported = true, wrong_context, fail_child, fail_access;
 static bool fail_access_release, fail_child_release, change_after_map, corrupt_unmap_result;
-static u32 map_calls, unmap_calls, config_reads, fail_map, fail_unmap;
+static u32 map_calls, unmap_calls, config_reads, fail_map, fail_unmap, corrupt_at;
 static u64 alias;
-static bool change_location;
+static bool change_location,change_memory,change_reservation,change_vm,change_engine;
 static bool load_interrupts = true;
 static u32 load_calls;
 static u64 load_address;
 bool device_mmio_interrupts_enabled(void) { return load_interrupts; }
+static u32 load_value=0x12345678U;
 u32 device_mmio_load32(u64 address) {
-    ++load_calls; load_address = address; return 0x12345678U;
+    ++load_calls; load_address = address; return load_value;
 }
 typedef struct { u64 address; frame_t frame; vm_flags_t flags; bool present; } Leaf;
 static Leaf leaves[16];
@@ -111,7 +112,7 @@ bool vmm_query_page(const VmPageMap *m, u64 address, frame_t *f, vm_flags_t *fla
 bool vmm_set_writable(VmPageMap *map,u64 address,frame_t expected,vm_flags_t expected_flags,bool writable) {
     frame_t frame;vm_flags_t flags;
     if (!vmm_query_page(map,address,&frame,&flags) || frame!=expected || flags!=expected_flags) return false;
-    for (u32 i=0;i<5;++i) if (leaves[i].present && leaves[i].address==address) {
+    for (u32 i=0;i<16;++i) if (leaves[i].present && leaves[i].address==address) {
         if (writable) leaves[i].flags|=VM_WRITE;else leaves[i].flags&=~VM_WRITE;
         return true;
     }
@@ -123,6 +124,9 @@ bool vmm_map_page(VmPageMap *m, u64 address, frame_t f, vm_flags_t flags) {
         address < POLARIS_MMIO_WINDOW_BASE || address >= POLARIS_MMIO_WINDOW_BASE + 0x40000ULL ||
         vmm_query_page(m, address, 0, 0)) return false;
     if (change_location && map_calls == 5U) config[8]++;
+    if (change_memory && map_calls == 6U) config[8]++;
+    if ((change_reservation || change_vm) && map_calls == 7U) config[8]++;
+    if (change_engine && map_calls==8U) config[8]++;
     if (change_after_map && map_calls == 4U) config[8]++; /* identity drift after leaves */
     for (u32 i = 0; i < 16U; ++i) {
         if (leaves[i].present) continue;
@@ -136,7 +140,7 @@ bool vmm_unmap_page(VmPageMap *m, u64 address, frame_t *old) {
         !assignment.active_access_count || !assignment.child_resource_count) return false;
     for (u32 i = 0; i < 16U; ++i) {
         if (!leaves[i].present || leaves[i].address != address) continue;
-        *old = leaves[i].frame + (corrupt_unmap_result ? 1U : 0U); leaves[i].present = false; return true;
+        *old = leaves[i].frame + ((corrupt_unmap_result && (!corrupt_at || unmap_calls==corrupt_at)) ? 1U : 0U); leaves[i].present = false; return true;
     }
     return false;
 }
@@ -150,7 +154,7 @@ static bool reset(void) {
     memset(&kernel, 0, sizeof(kernel)); kernel.page_map.root_frame = 5U;
     memset(&memory, 0, sizeof(memory));
     memory.type = 11U; memory.physical_start = 0x63400000ULL; memory.number_of_pages = 64U;
-    change_location=false;
+    change_location=change_memory=change_reservation=change_vm=change_engine=false;corrupt_at=0;
     supported = true; exited = wrong_context = fail_child = fail_access = false;
     fail_access_release = fail_child_release = change_after_map = corrupt_unmap_result = false;
     map_calls = unmap_calls = config_reads = fail_map = fail_unmap = 0; alias = 0;
@@ -172,6 +176,58 @@ int main(int argc, char **argv) {
     CHECK(!polaris_mmio_binding_prepared((void *)1));
     CHECK(!polaris_mmio_cleanup((void *)1));
     PolarisMmioBinding b, duplicate;
+    if(argc==2 && strlen(argv[1])==14 && strncmp(argv[1],"engine-poison",13)==0){
+        u32 prefix=(u32)(argv[1][13]-'0');CHECK(prefix<4);
+        CHECK(reset());owner.kernel=true;
+        CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+        CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity));
+        corrupt_unmap_result=true;corrupt_at=prefix+1;
+        CHECK(!polaris_mmio_cleanup(&b) && b.poisoned && b.engine_mapped_pages==3-prefix &&
+            b.vm_mapped && b.memory_mapped && b.location_mapped && b.mapped_pages==4 &&
+            assignment.active_access_count==1 && assignment.child_resource_count==1);
+        corrupt_unmap_result=false;CHECK(!polaris_mmio_cleanup(&b) && unmap_calls==prefix+1);
+        puts("PASS: engine inconsistent committed unmap at selected prefix retains remaining leaves and both pins;no replay.");return 0;
+    }
+    if(argc==2 && strcmp(argv[1],"vm-poison")==0){
+        CHECK(reset());owner.kernel=true;
+        CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+        CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+        corrupt_unmap_result=true;
+        CHECK(!polaris_mmio_cleanup(&b) && b.poisoned && !b.vm_mapped &&
+            b.memory_mapped && b.location_mapped && b.mapped_pages==4 &&
+            assignment.active_access_count==1 && assignment.child_resource_count==1);
+        corrupt_unmap_result=false;CHECK(!polaris_mmio_cleanup(&b) && unmap_calls==1);
+        puts("PASS: VM-page inconsistent committed unmap retains memory/location/pipe leaves and both pins;no replay.");return 0;
+    }
+    if(argc==2 && strcmp(argv[1],"reservation-poison")==0){
+        CHECK(reset());owner.kernel=true;
+        CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+        CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_reservation(&b,&boot,&owner,b.identity));
+        corrupt_unmap_result=true;
+        CHECK(!polaris_mmio_cleanup(&b) && b.poisoned && !b.reservation_mapped &&
+            b.memory_mapped && b.location_mapped && b.mapped_pages==4 &&
+            assignment.active_access_count==1 && assignment.child_resource_count==1);
+        corrupt_unmap_result=false;CHECK(!polaris_mmio_cleanup(&b) && unmap_calls==1);
+        puts("PASS: reservation-page inconsistent committed unmap retains memory/location/pipe leaves and both pins;no replay.");return 0;
+    }
+    if(argc==2 && strcmp(argv[1],"memory-poison")==0){
+        CHECK(reset());owner.kernel=true;
+        CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+        CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+        corrupt_unmap_result=true;
+        CHECK(!polaris_mmio_cleanup(&b) && b.poisoned && !b.memory_mapped &&
+            b.location_mapped && b.mapped_pages==4 && assignment.active_access_count==1);
+        corrupt_unmap_result=false;CHECK(!polaris_mmio_cleanup(&b) && unmap_calls==1);
+        puts("PASS: memory-page inconsistent committed unmap retains location/pipe leaves and assignment pins;no replay.");return 0;
+    }
     if (argc==2 && strcmp(argv[1],"location-poison")==0) {
         CHECK(reset());
         CHECK(polaris_mmio_prepare(&b,&boot,&assignment,&owner,17U));
@@ -196,6 +252,273 @@ int main(int argc, char **argv) {
         puts("PASS: inconsistent committed unmap poisons record; remaining leaves and both pins stay retained.");
         return 0;
     }
+    {
+    /* Engine observation pages: no engine mutation or completion grant. */
+    CHECK(reset());owner.kernel=true;
+    CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+    CHECK(!polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity+1));
+    CHECK(!polaris_mmio_prepare_engine(&b,&boot,(Process*)1,b.identity));
+    PolarisMmioHold eh;u64 eid;u32 ev;
+    CHECK(polaris_mmio_hold_acquire(&eh,&b,b.identity,&owner,&eid));
+    CHECK(!polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_read_engine_held(&eh,eid,&owner,0,&ev) && !ev && !load_calls);
+    CHECK(polaris_mmio_hold_release(&eh,eid));
+    CHECK(polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity));
+    CHECK(b.engine_mapped_pages==4 && map_calls==11 && !store_calls);
+    CHECK(!polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_reservation(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_links(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_hold_acquire(&eh,&b,b.identity,&owner,&eid));
+    native_scanout=FRAMEBUFFER_SCANOUT_RETIRED;CHECK(!polaris_mmio_enable_rebind(&eh,eid));native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;
+    const u32 offsets[8]={0x8010,0x8008,0x86D8,0x8234,0x3B000,0xE4C,0xD048,0xD848};
+    const u32 slots[8]={12,12,12,12,14,11,13,13};
+    for(u32 f=0;f<8;++f){
+        CHECK(polaris_mmio_read_engine_held(&eh,eid,&owner,f,&ev) && ev==load_value);
+        CHECK(load_address==b.virtual_base+(u64)slots[f]*VM_PAGE_SIZE+(offsets[f]&0xFFFU));
+    }
+    CHECK(!polaris_mmio_read_engine_held(&eh,eid,(Process*)1,0,&ev) && !ev && load_calls==8);
+    for(u32 refusal=0;refusal<15;++refusal){
+        u32 slot=refusal==6?7U:refusal==7?10U:refusal==8?9U:8U;Leaf saved=leaves[slot];
+        if(refusal==0)exited=true;
+        if(refusal==1)wrong_context=true;
+        if(refusal==2)assignment.state=PCI_ASSIGNMENT_QUARANTINED;
+        if(refusal==3)assignment.dma_gate_active=true;
+        if(refusal==4)load_interrupts=false;
+        if(refusal>=5 && refusal<=8)leaves[slot].flags|=VM_WRITE;
+        if(refusal==11)leaves[slot].frame++;
+        if(refusal==12)b.supervised=false;
+        if(refusal==13)b.vm_mapped=false;
+        if(refusal==14)b.engine_mapped_pages=3;
+        u32 field=refusal==6?5U:refusal==7?4U:refusal==8?6U:refusal==10?8U:0U;
+        ev=~0U;CHECK(!polaris_mmio_read_engine_held(&eh,eid+(refusal==9),&owner,field,&ev) && !ev && load_calls==8);
+        leaves[slot]=saved;exited=wrong_context=false;load_interrupts=true;b.supervised=true;b.vm_mapped=true;b.engine_mapped_pages=4;
+        assignment.state=PCI_ASSIGNMENT_ASSIGNED;assignment.dma_gate_active=false;
+    }
+    CHECK(!polaris_mmio_cleanup(&b) && !unmap_calls);
+    CHECK(polaris_mmio_hold_release(&eh,eid));
+    fail_unmap=2;CHECK(!polaris_mmio_cleanup(&b) && b.engine_mapped_pages==3 && b.vm_mapped && b.memory_mapped && b.location_mapped);
+    fail_unmap=0;CHECK(polaris_mmio_cleanup(&b) && empty());
+    for(u32 refusal=0;refusal<18;++refusal){
+        CHECK(reset());owner.kernel=true;
+        CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+        CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+        if(refusal<4)fail_map=8+refusal;
+        if(refusal>=4 && refusal<8){const u32 pages[4]={0,0x8000,0xD000,0x3B000};alias=0x63400000ULL+pages[refusal-4];}
+        if(refusal==8)CHECK(physmap_virtual_address(0x63408000ULL,&alias));
+        if(refusal==9)alias=b.virtual_base+0xB000;
+        if(refusal==10)memory.type=7;
+        if(refusal==11)assignment.dma_gate_active=true;
+        if(refusal==12)wrong_context=true;
+        if(refusal==13)change_engine=true;
+        if(refusal==14)b.supervised=false;
+        if(refusal==15)supported=false;
+        if(refusal==16)b.vm_mapped=false;
+        if(refusal==17)exited=true;
+        CHECK(!polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity));
+        CHECK(!b.engine_mapped_pages || b.closing);
+        alias=0;memory.type=11;assignment.dma_gate_active=false;wrong_context=exited=false;supported=true;b.vm_mapped=true;
+        CHECK(polaris_mmio_cleanup(&b) && empty());
+    }
+    puts("PASS: engine four RO/NX/UC pages;eight exact routes;15 held-read refusals;18 preparation boundaries;all map prefixes;checked partial cleanup/no write promotion.");
+    load_calls=0;
+    }
+    {
+    /* Optional VM page: exact routes, checked leaves and retained teardown. */
+    CHECK(reset());owner.kernel=true;
+    CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+    CHECK(!polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity+1));
+    CHECK(!polaris_mmio_prepare_vm(&b,&boot,(Process*)1,b.identity));
+    PolarisMmioHold rh;u64 rid;u32 rv;
+    CHECK(polaris_mmio_hold_acquire(&rh,&b,b.identity,&owner,&rid));
+    CHECK(!polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_read_vm_held(&rh,rid,&owner,0,&rv) && !rv && !load_calls);
+    CHECK(polaris_mmio_hold_release(&rh,rid));
+    CHECK(polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+    CHECK(b.vm_mapped && map_calls==7 && !store_calls);
+    CHECK(!polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_links(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_reservation(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_hold_acquire(&rh,&b,b.identity,&owner,&rid));
+    native_scanout=FRAMEBUFFER_SCANOUT_RETIRED;
+    CHECK(!polaris_mmio_enable_rebind(&rh,rid));native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;
+    for(u32 f=0;f<25;++f){
+        CHECK(polaris_mmio_read_vm_held(&rh,rid,&owner,f,&rv) && rv==load_value);
+        u32 offset=0;CHECK(polaris_vm_offset(f,0x40000,&offset));
+        CHECK(load_address==b.virtual_base+((offset&~0xFFFU)==POLARIS_VM_PAGE?10ULL:4ULL)*VM_PAGE_SIZE+(offset&0xFFFU));
+    }
+    for(u32 refusal=0;refusal<11;++refusal){
+        u32 slot=refusal==6?4U:6U;Leaf saved=leaves[slot];
+        if(refusal==0)exited=true;
+        if(refusal==1)wrong_context=true;
+        if(refusal==2)assignment.state=PCI_ASSIGNMENT_QUARANTINED;
+        if(refusal==3)assignment.dma_gate_active=true;
+        if(refusal==4)load_interrupts=false;
+        if(refusal==5 || refusal==6)leaves[slot].flags|=VM_WRITE;
+        if(refusal==9)leaves[slot].frame++;
+        if(refusal==10)b.supervised=false;
+        rv=~0U;CHECK(!polaris_mmio_read_vm_held(&rh,rid+(refusal==7),&owner,
+            refusal==8?25:refusal==6?5:0,&rv) && !rv && load_calls==25);
+        leaves[slot]=saved;exited=wrong_context=false;load_interrupts=true;b.supervised=true;
+        assignment.state=PCI_ASSIGNMENT_ASSIGNED;assignment.dma_gate_active=false;
+    }
+    CHECK(!polaris_mmio_cleanup(&b) && !unmap_calls);
+    CHECK(polaris_mmio_hold_release(&rh,rid));
+    fail_unmap=1;CHECK(!polaris_mmio_cleanup(&b) && b.vm_mapped && b.memory_mapped && b.location_mapped);
+    fail_unmap=0;CHECK(polaris_mmio_cleanup(&b) && empty());
+    for(u32 refusal=0;refusal<10;++refusal){
+        CHECK(reset());owner.kernel=true;
+        CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+        CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+        if(refusal==0)fail_map=7;
+        if(refusal==1)alias=0x63401000ULL;
+        if(refusal==2)CHECK(physmap_virtual_address(0x63401000ULL,&alias));
+        if(refusal==3)alias=b.virtual_base+0xA000;
+        if(refusal==4)memory.type=7;
+        if(refusal==5)assignment.dma_gate_active=true;
+        if(refusal==6)wrong_context=true;
+        if(refusal==7)change_vm=true;
+        if(refusal==8)b.supervised=false;
+        if(refusal==9)supported=false;
+        CHECK(!polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+        CHECK(!b.vm_mapped || (refusal==7 && b.closing));
+        alias=0;memory.type=11;assignment.dma_gate_active=false;wrong_context=false;supported=true;
+        CHECK(polaris_mmio_cleanup(&b) && empty());
+    }
+    puts("PASS: VM configuration page RO/NX/UC;25 fixed routes;11 held-read refusals;10 prepare boundaries;hold/pin/partial teardown retention;no write promotion.");
+    load_calls=0;
+    }
+    /* Optional VGA page: exact routes, checked leaves and retained teardown. */
+    CHECK(reset());owner.kernel=true;
+    CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+    CHECK(!polaris_mmio_prepare_reservation(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_reservation(&b,&boot,&owner,b.identity+1));
+    CHECK(!polaris_mmio_prepare_reservation(&b,&boot,(Process*)1,b.identity));
+    PolarisMmioHold rh;u64 rid;u32 rv;
+    CHECK(polaris_mmio_hold_acquire(&rh,&b,b.identity,&owner,&rid));
+    CHECK(!polaris_mmio_prepare_reservation(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_read_reservation_held(&rh,rid,&owner,0,&rv) && !rv && !load_calls);
+    CHECK(polaris_mmio_hold_release(&rh,rid));
+    CHECK(polaris_mmio_prepare_reservation(&b,&boot,&owner,b.identity));
+    CHECK(b.reservation_mapped && map_calls==7 && !store_calls);
+    CHECK(!polaris_mmio_prepare_reservation(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_links(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_hold_acquire(&rh,&b,b.identity,&owner,&rid));
+    native_scanout=FRAMEBUFFER_SCANOUT_RETIRED;
+    CHECK(!polaris_mmio_enable_rebind(&rh,rid));native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;
+    for(u32 f=0;f<2;++f){
+        CHECK(polaris_mmio_read_reservation_held(&rh,rid,&owner,f,&rv) && rv==load_value);
+        CHECK(load_address==b.virtual_base+(f?0xD74ULL:0x9330ULL));
+    }
+    for(u32 refusal=0;refusal<11;++refusal){
+        u32 slot=refusal==6?0U:6U;Leaf saved=leaves[slot];
+        if(refusal==0)exited=true;
+        if(refusal==1)wrong_context=true;
+        if(refusal==2)assignment.state=PCI_ASSIGNMENT_QUARANTINED;
+        if(refusal==3)assignment.dma_gate_active=true;
+        if(refusal==4)load_interrupts=false;
+        if(refusal==5 || refusal==6)leaves[slot].flags|=VM_WRITE;
+        if(refusal==9)leaves[slot].frame++;
+        if(refusal==10)b.supervised=false;
+        rv=~0U;CHECK(!polaris_mmio_read_reservation_held(&rh,rid+(refusal==7),&owner,
+            refusal==8?2:refusal==6?1:0,&rv) && !rv && load_calls==2);
+        leaves[slot]=saved;exited=wrong_context=false;load_interrupts=true;b.supervised=true;
+        assignment.state=PCI_ASSIGNMENT_ASSIGNED;assignment.dma_gate_active=false;
+    }
+    CHECK(!polaris_mmio_cleanup(&b) && !unmap_calls);
+    CHECK(polaris_mmio_hold_release(&rh,rid));
+    fail_unmap=1;CHECK(!polaris_mmio_cleanup(&b) && b.reservation_mapped && b.memory_mapped && b.location_mapped);
+    fail_unmap=0;CHECK(polaris_mmio_cleanup(&b) && empty());
+    for(u32 refusal=0;refusal<10;++refusal){
+        CHECK(reset());owner.kernel=true;
+        CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+        CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+        if(refusal==0)fail_map=7;
+        if(refusal==1)alias=0x63400000ULL;
+        if(refusal==2)CHECK(physmap_virtual_address(0x63400000ULL,&alias));
+        if(refusal==3)alias=b.virtual_base+0x9000;
+        if(refusal==4)memory.type=7;
+        if(refusal==5)assignment.dma_gate_active=true;
+        if(refusal==6)wrong_context=true;
+        if(refusal==7)change_reservation=true;
+        if(refusal==8)b.supervised=false;
+        if(refusal==9)supported=false;
+        CHECK(!polaris_mmio_prepare_reservation(&b,&boot,&owner,b.identity));
+        CHECK(!b.reservation_mapped || (refusal==7 && b.closing));
+        alias=0;memory.type=11;assignment.dma_gate_active=false;wrong_context=false;supported=true;
+        CHECK(polaris_mmio_cleanup(&b) && empty());
+    }
+    puts("PASS: VGA reservation page RO/NX/UC;two fixed routes;11 held-read refusals;10 prepare boundaries;hold/pin/partial teardown retention;no write promotion.");
+    load_calls=0;
+    /* Optional memory diagnostics: exact routes, RO flags and retained teardown. */
+    CHECK(reset());owner.kernel=true;
+    CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+    CHECK(!polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity+1));
+    CHECK(!polaris_mmio_prepare_memory(&b,&boot,(Process*)1,b.identity));
+    CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+    CHECK(b.memory_mapped && map_calls==6 && !load_calls && !store_calls);
+    CHECK(!polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_links(&b,&boot,&owner,b.identity));
+    PolarisMmioHold mh;u64 mid;u32 mv;
+    CHECK(polaris_mmio_hold_acquire(&mh,&b,b.identity,&owner,&mid));
+    native_scanout=FRAMEBUFFER_SCANOUT_RETIRED;
+    CHECK(!polaris_mmio_enable_rebind(&mh,mid));native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;
+    const u32 memory_offsets[4]={0x2024,0x2C04,0x5428,0x2068};
+    for(u32 f=0;f<4;++f){
+        CHECK(polaris_mmio_read_memory_held(&mh,mid,&owner,(PolarisMemoryField)f,&mv) && mv==load_value);
+        CHECK(load_address==b.virtual_base+(f==2?8ULL:4ULL)*VM_PAGE_SIZE+(memory_offsets[f]&0xFFF));
+    }
+    for(u32 refusal=0;refusal<9;++refusal){
+        u32 slot=refusal==6?5U:4U;Leaf saved=leaves[slot];
+        if(refusal==0)exited=true;
+        if(refusal==1)wrong_context=true;
+        if(refusal==2)assignment.state=PCI_ASSIGNMENT_QUARANTINED;
+        if(refusal==3)assignment.dma_gate_active=true;
+        if(refusal==4)load_interrupts=false;
+        if(refusal==5 || refusal==6)leaves[slot].flags|=VM_WRITE;
+        mv=~0U;CHECK(!polaris_mmio_read_memory_held(&mh,mid+(refusal==7),&owner,
+            (PolarisMemoryField)(refusal==8?4:refusal==6?2:0),&mv) && !mv && load_calls==4);
+        leaves[slot]=saved;exited=wrong_context=false;load_interrupts=true;
+        assignment.state=PCI_ASSIGNMENT_ASSIGNED;assignment.dma_gate_active=false;
+    }
+    CHECK(!polaris_mmio_cleanup(&b) && !unmap_calls);
+    CHECK(polaris_mmio_hold_release(&mh,mid));
+    fail_unmap=1;CHECK(!polaris_mmio_cleanup(&b) && b.memory_mapped && b.location_mapped && b.active_holds==0);
+    fail_unmap=0;CHECK(polaris_mmio_cleanup(&b) && empty());
+    for(u32 refusal=0;refusal<8;++refusal){
+        CHECK(reset());owner.kernel=true;
+        CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+        CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+        if(refusal==0)fail_map=6;
+        if(refusal==1)alias=0x63405000ULL;
+        if(refusal==2)memory.type=7;
+        if(refusal==3)assignment.dma_gate_active=true;
+        if(refusal==4)wrong_context=true;
+        if(refusal==5)change_memory=true;
+        if(refusal==6)b.supervised=false;
+        if(refusal==7)CHECK(polaris_mmio_prepare_links(&b,&boot,&owner,b.identity));
+        CHECK(!polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+        CHECK(!b.memory_mapped || (refusal==5 && b.closing));
+        alias=0;memory.type=11;assignment.dma_gate_active=false;wrong_context=false;
+        CHECK(polaris_mmio_cleanup(&b) && empty());
+    }
+    puts("PASS: memory size page RO/NX/UC;four fixed routes;9 held-read refusals;8 prepare boundaries;pin/hold/partial teardown retention;no native write promotion.");
+    load_calls=0;
     /* Optional global page retains the same assignment pins and cleanup ledger. */
     CHECK(reset());
     CHECK(polaris_mmio_prepare(&b, &boot, &assignment, &owner, 17U));
@@ -549,6 +872,7 @@ int main(int argc, char **argv) {
         snapshot[80]=1;CHECK(!polaris_mmio_enable_vtotal(&native_hold,native_id,snapshot));snapshot[80]=0;
         CHECK(polaris_mmio_enable_vtotal(&native_hold,native_id,snapshot));
         CHECK(!polaris_mmio_enable_vtotal(&native_hold,native_id,snapshot));
+        CHECK(!b.dp_stream_valid&&!polaris_mmio_dp_write(&native_hold,native_id,0,0x10200));
         for(u32 bad=0;bad<9;++bad){
             if(bad==0)wrong_context=true;
             if(bad==1)native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;
@@ -595,6 +919,59 @@ int main(int argc, char **argv) {
         CHECK(polaris_mmio_hold_release(&native_hold,native_id)&&polaris_mmio_cleanup(&b)&&empty());
     }
     puts("PASS: production vertical MMIO boundary;all4 primary prefixes;9 stale/context/lease/leaf/IRQ refusals;6 read routes;fixed values/order/no replay;restore before plane;ledger published before store;no GPU access.");
+    for(u32 prefix=0;prefix<=5;++prefix){
+        CHECK(reset());owner.kernel=true;native_lease=DISPLAY_LEASE_KERNEL;native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;store_calls=0;
+        u32 snapshot[96];polaris_vtotal_actual_fixture(snapshot);const u32 tail[5]={0x10201,0,0x1000000,0,2};
+        for(u32 n=0;n<10;++n)snapshot[86+n]=tail[n%5];
+        CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17U)&&polaris_mmio_prepare_links(&b,&boot,&owner,b.identity));
+        CHECK(polaris_mmio_hold_acquire(&native_hold,&b,b.identity,&owner,&native_id));
+        CHECK(!polaris_mmio_enable_dp(&native_hold,native_id,snapshot));native_scanout=FRAMEBUFFER_SCANOUT_RETIRED;
+        CHECK(polaris_mmio_enable_rebind(&native_hold,native_id));CHECK(!polaris_mmio_enable_dp(&native_hold,native_id,snapshot));
+        CHECK(polaris_mmio_rebind_write(&native_hold,native_id,POLARIS_REG_PRIMARY_HIGH,0xF4)&&polaris_mmio_rebind_write(&native_hold,native_id,POLARIS_REG_PRIMARY_LOW,0));
+        snapshot[86]^=1;CHECK(!polaris_mmio_enable_dp(&native_hold,native_id,snapshot));snapshot[86]^=1;
+        CHECK(polaris_mmio_enable_dp(&native_hold,native_id,snapshot)&&!polaris_mmio_enable_dp(&native_hold,native_id,snapshot));
+        CHECK(!polaris_mmio_enable_vtotal(&native_hold,native_id,snapshot));
+        u32 leaf=0;while(leaf<16&&leaves[leaf].address!=b.virtual_base+0x6000)++leaf;CHECK(leaf<16);
+        CHECK(leaves[leaf].flags==(VM_DEVICE|VM_WRITE));
+        const u32 fields[5]={0,1,2,1,0},values[5]={0x10200,1,0x1000400,0,0x201};
+        const u32 offsets[7]={0x6290,0x6294,0x6000,0xEF4,0xEF8,0xE70,0xE98};
+        for(u32 f=0;f<7;++f){u32 v=0;CHECK(polaris_mmio_dp_read(&native_hold,native_id,f,&v)&&v==0x12345678&&load_address==b.virtual_base+offsets[f]);}
+        CHECK(!b.dp_stream_valid&&!polaris_mmio_dp_write(&native_hold,native_id,0,0x10200));
+        for(u32 bad=0;bad<9;++bad){
+            if(bad==0)wrong_context=true;if(bad==1)native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;
+            if(bad==2)native_lease=DISPLAY_LEASE_USER;if(bad==3)assignment.dma_gate_active=true;
+            if(bad==4)leaves[leaf].flags|=VM_USER;if(bad==5)leaves[leaf].flags=VM_DEVICE;
+            if(bad==6)++leaves[leaf].frame;if(bad==7)assignment.state=PCI_ASSIGNMENT_QUARANTINED;if(bad==8)load_interrupts=false;
+            CHECK(!polaris_mmio_dp_write(&native_hold,native_id,0,0x10200)&&store_calls==2&&!b.dp_next);
+            wrong_context=false;native_scanout=FRAMEBUFFER_SCANOUT_RETIRED;native_lease=DISPLAY_LEASE_KERNEL;assignment.dma_gate_active=false;
+            leaves[leaf].flags=VM_DEVICE|VM_WRITE;if(bad==6)--leaves[leaf].frame;assignment.state=PCI_ASSIGNMENT_ASSIGNED;load_interrupts=true;
+        }
+        CHECK(!polaris_mmio_dp_write(&native_hold,native_id,1,1)&&!polaris_mmio_dp_write(&native_hold,native_id,0,0x20001));
+        watched_ledger=&b.dp_next;
+        for(u32 n=0;n<prefix;++n){
+            u32 payload=values[n];
+            if(!fields[n]){u32 word=0;load_value=n?0x100200:0x10201;CHECK(polaris_mmio_dp_read(&native_hold,native_id,0,&word));payload=n?word|1U:word&~1U;
+                CHECK(!polaris_mmio_dp_write(&native_hold,native_id,0,payload^0x100000U));}
+            expected_ledger=n+1;CHECK(polaris_mmio_dp_write(&native_hold,native_id,fields[n],payload)&&stored_address==b.virtual_base+offsets[fields[n]]);
+        }
+        watched_ledger=0;CHECK(!ledger_violation&&store_calls==2+prefix);
+        assignment.state=PCI_ASSIGNMENT_QUARANTINED;CHECK(polaris_mmio_arm_recovery(&native_hold,native_id)&&!b.dp_next&&!b.dp_stream_valid);
+        CHECK(!polaris_mmio_arm_recovery(&native_hold,native_id));
+        watched_ledger=&b.dp_next;
+        for(u32 n=0;n<5;++n){
+            CHECK(!polaris_mmio_rebind_write(&native_hold,native_id,POLARIS_REG_PRIMARY_HIGH,0xF4));
+            u32 payload=values[n];
+            if(!fields[n]){u32 word=0;load_value=0x100200;CHECK(polaris_mmio_dp_read(&native_hold,native_id,0,&word));payload=n?word|1U:word&~1U;
+                CHECK(!polaris_mmio_dp_write(&native_hold,native_id,0,payload^0x100000U));}
+            expected_ledger=n+1;CHECK(polaris_mmio_dp_write(&native_hold,native_id,fields[n],payload)&&stored_address==b.virtual_base+offsets[fields[n]]);
+        }
+        watched_ledger=0;CHECK(!ledger_violation&&!polaris_mmio_dp_write(&native_hold,native_id,0,0x201));
+        CHECK(polaris_mmio_rebind_write(&native_hold,native_id,POLARIS_REG_PRIMARY_HIGH,0xF4)&&polaris_mmio_rebind_write(&native_hold,native_id,POLARIS_REG_PRIMARY_LOW,0));
+        load_value=0x12345678U;
+        CHECK(store_calls==9+prefix&&polaris_mmio_close(&b)&&!polaris_mmio_dp_write(&native_hold,native_id,0,0x201));
+        CHECK(polaris_mmio_hold_release(&native_hold,native_id)&&polaris_mmio_cleanup(&b)&&empty());
+    }
+    puts("PASS: DP observed keepout RMW/stale/forged word refusals;exact RW DIG2 leaf;seven semantic routes;all6 primary prefixes;9 stale/context/lease/PTE/IRQ refusals;five fixed payload/order stores;independent recovery before plane;consume-before-store;no replay;mixed vertical refused;RW cleanup/pins;RAM only.");
     native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;
     puts("PASS: retired-only supervisor RW leaf; exact HIGH/LOW payload/order; one existing-pin recovery round under retained quarantine; no assignment reuse or hardware.");
     puts("PASS: complete BAR5/D0 plan; all map-failure boundaries; retained rollback/release pins;"

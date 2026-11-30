@@ -3,6 +3,9 @@
 #include "types.h"
 #include "../include/polaris_rom_protocol.h"
 bool polaris_rom_handoff_valid(const BootInfo *boot);
+/* Fresh isolated service, independently checked five-word declaration report.
+ * No source bytes are dereferenced by the kernel and no allocation is granted. */
+bool polaris_rom_memory_copy(const BootInfo*,u64 out[POLARIS_ROM_MEMORY_WORDS]);
 /* Kernel-selected RAM only. Diagnostic borrows RO/NX pages; never frees source. */
 bool polaris_rom_inspect(u64 physical,u32 bytes,u32 identity,u64 values[POLARIS_ROM_QUERIES]);
 #define POLARIS_ROM_BYTE_WINDOW 256U

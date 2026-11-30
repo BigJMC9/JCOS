@@ -85,7 +85,28 @@ bool polaris_rom_test(void){
  for(u32 i=1;i<12;++i)if(report[POLARIS_ROM_DIRECTORY_QUERIES+i])return false;
  if(report[POLARIS_ROM_DIRECTORY_QUERIES+12]!=expected[0])return false;
  terminal_writeln("  ACTUAL MALFORMED ROUTE / ZERO PARTIAL FIELDS / DIRECTORY AND PEER PRESERVED: PASS");
- bytes[400]^=1;
+ rom_memory_fixture(bytes);
+ if(!polaris_rom_inspect(physical,POLARIS_ROM_LIMIT,0x67DF1002,report))return false;
+ const u64 memory[5]={0x000C01D005010000ULL,0x0020004000400000ULL,0x100000000ULL,0x10000,0x8000};
+ for(u32 i=0;i<5;++i)if(report[POLARIS_ROM_MEMORY_BASE+i]!=memory[i])return false;
+ terminal_writeln("  ACTUAL RING3 ROM MEMORY1.5 / 64-BIT OFFSETS / REQUESTS ONLY: PASS");
+ const u32 bad_memory[6][3]={{0xCA,0,POLARIS_ROM_MEMORY_ABSENT},{0x1D0,11,POLARIS_ROM_MEMORY_BOUNDS},
+  {0x1D2,2,POLARIS_ROM_MEMORY_REVISION},{0x1D3,4,POLARIS_ROM_MEMORY_REVISION},
+  {0x1D7,0xC0,POLARIS_ROM_MEMORY_FLAGS},{0x1D7,0x3F,POLARIS_ROM_MEMORY_EXTENT}};
+ for(u32 n=0;n<6;++n){
+  rom_memory_fixture(bytes);bytes[bad_memory[n][0]]=(u8)bad_memory[n][1];
+  if(!n)rom_put16(bytes,0xCA,0);
+  if(n==5){bytes[0x1D4]=bytes[0x1D5]=bytes[0x1D6]=255;rom_put16(bytes,0x1D8,2);}
+  rom_checksum(bytes);
+  if(!polaris_rom_inspect(physical,POLARIS_ROM_LIMIT,0x67DF1002,report) ||
+   report[POLARIS_ROM_MEMORY_BASE]!=bad_memory[n][2] || (report[0]&65535U))return false;
+  for(u32 i=1;i<5;++i)if(report[POLARIS_ROM_MEMORY_BASE+i])return false;
+ }
+ /* A corrupt service report cannot turn metadata into a different extent. */
+ for(u32 n=0;n<5;++n){u64 forged[5];k_memcpy(forged,memory,sizeof(forged));forged[n]^=1;
+  if(polaris_rom_memory_report_valid(forged,512))return false;}
+ terminal_writeln("  ACTUAL ROM MEMORY REFUSALS / ZERO TAIL / RECEIVER VALIDATION: PASS");
+ rom_memory_fixture(bytes);bytes[400]^=1;
  if(!polaris_rom_inspect(physical,POLARIS_ROM_LIMIT,0x67DF1002,report) || report[0]!=POLARIS_ROM_CHECKSUM)return false;
  for(u32 i=2;i<POLARIS_ROM_QUERIES;++i)if(report[i])return false;
  if(!frame_free_range(source,POLARIS_ROM_LIMIT/4096U))return false;source=FRAME_INVALID;

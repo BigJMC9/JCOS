@@ -60,7 +60,7 @@ bool polaris_vtotal_runtime_test(void){
  for(u32 n=0;n<10;++n){
   scenario=n;
   storage=pmm_alloc_pages(768);if(!storage)goto fail;k_memset(phys_to_virt(storage),0,0x300000);
-  ProgramBorrowedMappingSpec map;map.physical_base=storage;map.size=0x300000;map.virtual_base=POLARIS_NATIVE_FB_VA;map.flags=0;
+  ProgramBorrowedMappingSpec map={0};map.physical_base=storage;map.size=0x300000;map.virtual_base=POLARIS_NATIVE_FB_VA;map.flags=0;
   if(!polaris_driver_reserve(&primary,1,&map)||!polaris_driver_reserve(&rescue,2,&map)||!plane(&primary,100+n))goto fail;
   u64 failed_pid=primary.process_id,failed_inc=primary.connection.incarnation;
   if(!failed_pid || !rescue.process_id || failed_pid==rescue.process_id || failed_inc==rescue.connection.incarnation)goto fail;
@@ -114,11 +114,11 @@ bool polaris_vtotal_runtime_test(void){
  terminal_writeln("  ACTUAL RESCUE UD2 AFTER EACH RESTORATION STORE ACK / NO COMPLETION OR REPLAY (RAM): PASS");
  terminal_writeln("  RESCUE DIAGNOSTIC INVALID ROLE/PREFIX/RESERVED REFUSED / RO PIXELS PRESERVED: PASS");
  storage=pmm_alloc_pages(768);if(!storage)goto fail;
- ProgramBorrowedMappingSpec map;map.physical_base=storage;map.size=0x300000;map.virtual_base=POLARIS_NATIVE_FB_VA;map.flags=0;
+ ProgramBorrowedMappingSpec map={0};map.physical_base=storage;map.size=0x300000;map.virtual_base=POLARIS_NATIVE_FB_VA;map.flags=0;
  if(!polaris_driver_reserve(&primary,1,&map))goto fail;
- IpcMessage q,r;k_memset(&q,0,sizeof(q));q.word_count=4;q.words[0]=(4ULL<<32)|POLARIS_NATIVE_PING;
+ IpcMessage q,r;k_memset(&q,0,sizeof(q));q.word_count=4;q.words[0]=(5ULL<<32)|POLARIS_NATIVE_PING;
  if(managed_service_call(&primary.service,&primary.connection,&q,&r)||!stop())goto fail;
  if(pages!=pmm_stats().free_pages||processes!=process_object_count()||spaces!=address_space_object_count()||endpoints!=endpoint_object_count()||threads!=thread_object_count()||queues!=process_exit_queue_object_count()||objects!=device_resource_object_count()||caps!=capability_table_count(process_capabilities(process_kernel())))goto fail;
- terminal_writeln("  ACTUAL VERTICAL DRIVER PROTOCOL5 / OLD VERSION REFUSED / FULL CPU BASELINE: PASS");return true;
+ terminal_writeln("  ACTUAL VERTICAL DRIVER PROTOCOL6 / OLD VERSION REFUSED / FULL CPU BASELINE: PASS");return true;
 fail:terminal_write("ACTUAL VTOTAL RAM FAILURE CASE=");terminal_write_u64(scenario);terminal_putchar('\n');(void)stop();return false;
 }

@@ -157,13 +157,14 @@
     "time": "Each GPU phase has its own existing2second software admission; fresh copied decode4seconds plus separate service startup/RPC/stop bounds. No global bus or wall-clock completion guarantee."
   },
   "private_protocol": {
-    "native_version": 5,
+    "native_version": 6,
     "operation": 12,
     "request": "header,role1or2,primaryfaultprefix0..3,reserved0; no snapshot transfer",
     "broker": "Distinct VTOTAL request/response magic; exact incarnation/sequence/field/value; final completion must match independent kernel gate and idle driver",
-    "old_version": "NativeV4 and earlier requests close process; deploy matched full image",
+    "old_version": "NativeV5 and earlier requests close process;deploy matched full image",
     "boot_abi": "11/1632 unchanged",
-    "fault_injection": "Primary UD2 after each first1/2/3store ACK remains operation12. Explicit rescue-only diagnostic operation13 accepts prefix1..3 before CONFIG, shares one vertical attempt, never publishes success; broker refuses IO after prefix."
+    "fault_injection": "Primary UD2 after each first1/2/3store ACK remains operation12. Explicit rescue-only diagnostic operation13 accepts prefix1..3 before CONFIG, shares one vertical attempt, never publishes success; broker refuses IO after prefix.",
+    "layout_admission": "Operation15 immutable checked CPU layout precedes vendor operations;v45 original RX570/Philips DP layout,GUI/restart/hang/rescue/reconnect and DP/full-prefix physical regression PASS;alternate layouts CPU host/RAM only;vertical write qualification remains separately recorded;no new register,mode,address or allocation authority"
   },
   "rescue": "Pre-reserved fresh Ring3 process/ELF/font/IPC/RO framebuffer; failed primary stopped/reaped and output revoked; assignment stays quarantined. Existing Ring3 supervisor policy and independent serialized worker choose recovery/headless. No extra rescue rearm or IO during GUI drain.",
   "source_vs_design": "Pinned set_drr confirms three named registers, minus-one values and min/max selector masks. Target1133, exact zero baseline, disable-first restoration, finite gate and fault-prefix workflow are JA OS design choices requiring physical qualification.",

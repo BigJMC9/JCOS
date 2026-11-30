@@ -15,7 +15,7 @@ subprocess.run([a.cc,'-std=c11','-Wall','-Wextra','-Werror','-O2','-I'+str(root/
 rows=subprocess.check_output([str(exe)],text=True).splitlines();assert rows.pop(0)=='C 3 86 18'
 for f in v['field_facts']:assert rows.pop(0)=='M '+str(m[f['upstream']]),f
 for f in v['fields']:assert rows.pop(0)=='R '+str(f['byte_offset']) and o[f['register']]*4==f['byte_offset']
-assert rows.pop(0)=='N 5 13';assert rows.pop(0)=='P 1132 17 0 0 0 24576 0';assert not rows and {f['byte_offset']&~4095 for f in v['fields']}=={0x6000}
+assert rows.pop(0)=='N 6 13';assert rows.pop(0)=='P 1132 17 0 0 0 24576 0';assert not rows and {f['byte_offset']&~4095 for f in v['fields']}=={0x6000}
 tg=(a.source_dir/'dce110_timing_generator.c').read_text();body=re.search(r'void dce110_timing_generator_set_drr\(.*?\n}\n',tg,re.S)[0]
 assert re.findall(r'addr = CRTC_REG\(mm(\w+)\);\n\s*v_total_\w+ = dm_read_reg',body)==['CRTC_V_TOTAL_MIN','CRTC_V_TOTAL_MAX','CRTC_V_TOTAL_CONTROL']
 assert re.findall(r'addr = CRTC_REG\(mm(\w+)\);\n\s*dm_write_reg',body)==['CRTC_V_TOTAL_MIN','CRTC_V_TOTAL_MAX','CRTC_V_TOTAL_CONTROL']
@@ -40,6 +40,9 @@ for token in ['7U+fault','complete=!rescue_fault','d->role!=2 || !fault','d->rol
  assert token in body,token
 native=(root/'user/polaris_native.c').read_text()
 assert 'POLARIS_NATIVE_RESCUE_VTOTAL_FAULT' in native and 'POLARIS_NATIVE_ROLE==POLARIS_NATIVE_ROLE_RESCUE && q.words[2] && !identity && !attempted' in native
-record=dict(result='PASS',source_files=len(v['sources']),compiled_offsets=v['fields'],compiled_field_facts=5,compiled_profile_values=[1132,17,0,0,0,24576,0],pages=[0x6000],diagnostic=dict(native_protocol=5,operation=13,max_reads=6,max_stores=3,max_incoming=10,published_completion=False,shared_vertical_attempt=True,new_registers=False),scope='Pinned write register/mask/frame facts and production store-order/ledger/RO-user boundary checks; no physical write or restoration proof')
+# Layout admission is independently enforced by each kernel vendor broker.
+for name in ['polaris_broker.c','polaris_dp_broker.c']:
+ text=(root/'kernel'/name).read_text();assert '!d->layout_ready' in text and 'c->driver->layout_ready' in text
+record=dict(result='PASS',source_files=len(v['sources']),compiled_offsets=v['fields'],compiled_field_facts=5,compiled_profile_values=[1132,17,0,0,0,24576,0],pages=[0x6000],diagnostic=dict(native_protocol=6,operation=13,max_reads=6,max_stores=3,max_incoming=10,published_completion=False,shared_vertical_attempt=True,new_registers=False),scope='Pinned write register/mask/frame facts and production store-order/ledger/RO-user boundary checks; no physical write or restoration proof')
 (a.build_dir/'audit.json').write_text(json.dumps(record,indent=2)+'\n')
-print('PINNED POLARIS VTOTAL AUDIT: PASS;8 hashes,3 offsets,5 masks/frame facts,consumed-before-store ledger,independent gate/user sequencing;rescue-prefix broker cap/protocol5;physical diagnostic pending')
+print('PINNED POLARIS VTOTAL AUDIT: PASS;8 hashes,3 offsets,5 masks/frame facts,consumed-before-store ledger,independent gate/user sequencing;rescue-prefix broker cap/protocol6;physical diagnostic pending')

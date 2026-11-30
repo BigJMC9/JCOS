@@ -16,6 +16,9 @@ bool polaris_profile_test(void){
   p->access.link_pages[0]!=0x12000 || p->access.link_pages[1]!=0x13000 || p->access.link_pages[2]!=0x15000 ||
   p->pipeline.pipe || p->pipeline.crtc_control!=0x80410311 || p->pipeline.target_vtotal!=1132 ||
   p->pipeline.vertical_control!=0x11 || p->pipeline.vertical_report_head!=0x10000)return false;
+ const u32 dp[5]={0x10201U,0,0x01000000U,0,2};
+ if(p->dp.page!=0x13000U)return false;
+ for(u32 n=0;n<5;++n)if(p->dp.original[n]!=dp[n])return false;
  const u64 tail[8]={0,0x46C00000000ULL,0x46C00000000ULL,0x46C00000001ULL,0x1100000002ULL,2,0,1};
  for(u32 n=0;n<8;++n)if(p->pipeline.vertical_report_tail[n]!=tail[n])return false;
  for(u32 n=0;n<3;++n)if(p->pipeline.original_vertical[n])return false;
@@ -58,11 +61,13 @@ bool polaris_profile_test(void){
  /* RAM-backed reservations remain testable without implying live VRAM. */
  PolarisSurfaceRuntime surface;
  if(!polaris_surface_runtime_init(p,0x200000,0x300000,&surface) || !polaris_surface_runtime_valid(&surface))return false;
- for(u32 n=0;n<7;++n){
+ for(u32 n=0;n<13;++n){
   PolarisSurfaceRuntime changed;k_memcpy(&changed,&surface,sizeof(changed));
   if(n==0)changed.profile=(const PolarisHardwareProfile*)1;if(n==1)++changed.cpu_base;
   if(n==2)++changed.bytes;if(n==3)++changed.gpu_address;if(n==4)++changed.pipe;
   if(n==5)++changed.crtc_control;if(n==6)changed.cpu_base=0xFFFFFFFFFFFFF000ULL;
+  if(n==7)++changed.layout.width;if(n==8)++changed.layout.height;if(n==9)++changed.layout.stride_pixels;
+  if(n==10)changed.layout.pixel_format=0;if(n==11)++changed.layout.backing_bytes;if(n==12)++changed.layout.required_bytes;
   if(polaris_surface_runtime_valid(&changed))return false;
  }
  return !polaris_surface_runtime_valid(0) && !polaris_display_runtime_init(p,0,&r) && zero(&r,sizeof(r)) &&

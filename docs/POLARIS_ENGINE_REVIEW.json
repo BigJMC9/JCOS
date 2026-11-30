@@ -1,0 +1,204 @@
+{
+  "schema_version": 1,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "sources": [
+    {
+      "file": "gfx_v8_0.c",
+      "path": "drivers/gpu/drm/amd/amdgpu/gfx_v8_0.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/gfx_v8_0.c",
+      "sha256": "a688373f159445f8705baee55137743bd367927d18a80db13ec30d50843504ed"
+    },
+    {
+      "file": "sdma_v3_0.c",
+      "path": "drivers/gpu/drm/amd/amdgpu/sdma_v3_0.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/sdma_v3_0.c",
+      "sha256": "931e4835c22decf769e91de72035bd8a812092cf54d3eafc272510c7f2381f17"
+    },
+    {
+      "file": "gfx_8_0_d.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/gca/gfx_8_0_d.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/gca/gfx_8_0_d.h",
+      "sha256": "299228e0bbd75d0f5879efbaea0234793fa77dece92646efe6adb6f5f9832a4a"
+    },
+    {
+      "file": "gfx_8_0_sh_mask.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/gca/gfx_8_0_sh_mask.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/gca/gfx_8_0_sh_mask.h",
+      "sha256": "c2dd6e2f68a047114578ed48de852fcc02fae4c07dada7ef03fa89a6cde1cc85"
+    },
+    {
+      "file": "oss_3_0_d.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/oss/oss_3_0_d.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/oss/oss_3_0_d.h",
+      "sha256": "4769d032f6c15ddff2277bff0ca430dbaac86d3aed4e2f6ea05c453d166b3c37"
+    },
+    {
+      "file": "oss_3_0_sh_mask.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/oss/oss_3_0_sh_mask.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/oss/oss_3_0_sh_mask.h",
+      "sha256": "fb0126a6ebbd4f35d64d12c98bf1a2ba91f41344f893548302dcae6d35db3a7d"
+    }
+  ],
+  "scope": "Kernel-only finite read-only original1002:67DF EF/1458:2310 inherited engine snapshots;no stop/reset/write/provider",
+  "fields": [
+    {
+      "field": 0,
+      "name": "GRBM_STATUS",
+      "dword": 8196,
+      "byte": 32784,
+      "page": 32768,
+      "kind": "status"
+    },
+    {
+      "field": 1,
+      "name": "GRBM_STATUS2",
+      "dword": 8194,
+      "byte": 32776,
+      "page": 32768,
+      "kind": "status"
+    },
+    {
+      "field": 2,
+      "name": "CP_ME_CNTL",
+      "dword": 8630,
+      "byte": 34520,
+      "page": 32768,
+      "kind": "control"
+    },
+    {
+      "field": 3,
+      "name": "CP_MEC_CNTL",
+      "dword": 8333,
+      "byte": 33332,
+      "page": 32768,
+      "kind": "control"
+    },
+    {
+      "field": 4,
+      "name": "RLC_CNTL",
+      "dword": 60416,
+      "byte": 241664,
+      "page": 241664,
+      "kind": "control"
+    },
+    {
+      "field": 5,
+      "name": "SRBM_STATUS2",
+      "dword": 915,
+      "byte": 3660,
+      "page": 0,
+      "kind": "status"
+    },
+    {
+      "field": 6,
+      "name": "SDMA0_F32_CNTL",
+      "dword": 13330,
+      "byte": 53320,
+      "page": 53248,
+      "kind": "control"
+    },
+    {
+      "field": 7,
+      "name": "SDMA1_F32_CNTL",
+      "dword": 13842,
+      "byte": 55368,
+      "page": 53248,
+      "kind": "control"
+    }
+  ],
+  "pages": [
+    0,
+    32768,
+    53248,
+    241664
+  ],
+  "physical_read_plan": {
+    "crtc_brackets": 12,
+    "samples": 2,
+    "memory_fields": 4,
+    "vm_fields": 25,
+    "engine_fields": 8,
+    "maximum_load_attempts": 86,
+    "software_admission_seconds": 2,
+    "bus_transaction_timeout": false,
+    "retry": false,
+    "attempt_budget": "Shared link/timing/vertical/stream/memory/reservation/VM/engine;one attempt per boot",
+    "admission": "Original profile,firmware writer lease,D0/decode/exact BARs/CPU/serial;valid memory prefix before VM;disabled contexts0/1 and16 zero base words before engine reads;paired VM fields equal before second engine sample",
+    "mapping": "Four additional supervisor RO/NX/UC pages at slots11..14;exact held semantic reads;no userspace mapping",
+    "cleanup": "Engine pages reverse before VM/memory/location/pipe;publish each map/unmap in retained ledger;hold prevents unmap;uncertain committed removal poisons and retains remaining leaves/both assignment pins"
+  },
+  "flags": {
+    "GFX_IDLE": {
+      "bit": 1,
+      "rule": "GUI_ACTIVE clear and GRBM_STATUS2 exactly8 at each sample"
+    },
+    "SDMA_IDLE": {
+      "bit": 2,
+      "rule": "SRBM_STATUS2 SDMA_BUSY|SDMA1_BUSY clear at each sample"
+    },
+    "GFX_HALTED": {
+      "bit": 4,
+      "mask": 352321536
+    },
+    "MEC_HALTED": {
+      "bit": 8,
+      "mask": 1342177280
+    },
+    "SDMA0_HALTED": {
+      "bit": 16,
+      "mask": 1
+    },
+    "SDMA1_HALTED": {
+      "bit": 32,
+      "mask": 1
+    },
+    "RLC_DISABLED": {
+      "bit": 64,
+      "mask": 1,
+      "rule": "RLC_ENABLE_F32 clear"
+    }
+  },
+  "review": {
+    "source_reads": "Pinned gfx idle/RLC clock routines read GRBM_STATUS/2 and RLC_CNTL;CP enable uses ME control RMW;MEC is a fixed control descriptor;SDMA enable reads F32 control;idle polling repeatedly reads SRBM_STATUS2. No index/data,doorbell,queue pointer,fault ACK or clear register is admitted.",
+    "power_assumption": "Operational firmware-established GC/SDMA register domains assumed. Active display and PCI D0 alone do not prove those domains accessible. No new power transition. Source review is not physical safety proof.",
+    "semantics": "Observe controls/status only;no upstream halt/reset/wait loops. Changed engine fields remain raw with changed mask;flags describe two instants,not an idle interval or completion event."
+  },
+  "validation": [
+    "All86 all-ones refused;memory/VM and CRTC brackets stable",
+    "Context enable/base prefix checked before first engine transaction;paired before second",
+    "Eight raw word pairs preserved including changed status/control",
+    "Decode only after complete capture and checked CPU cleanup",
+    "Complete current BAR0 descriptor unchanged;source/software and physical evidence separate"
+  ],
+  "physical_status": "PASS V54 original-board86-load engine observation and unchanged native GUI/replacement/rescue regression;limits retained",
+  "physical_observation": {
+    "date": "2026-11-30",
+    "image_sha256": "fa0f1e385ee1907807b709dffb2d94b655fe634b5d1e488aa5c569eb4c59cd8c",
+    "evidence": "build/rx570-engine-v54/hardware/validation.json",
+    "engine_register_loads": 86,
+    "engine_register_stores": 0,
+    "first_and_second_words": [12328, 8, 352321536, 1342177280, 0, 0, 1, 1],
+    "snapshot_flags": [127, 127],
+    "changed_mask": 0,
+    "cpu_cleanup_and_shared_no_retry": true,
+    "readable_monitor_and_independent_serial_control": true,
+    "existing_native_gui_replacement_hang_rescue_reconnect_and_rescue_exception": true,
+    "complete_run_register_loads": 200,
+    "complete_run_existing_plane_address_stores": 4,
+    "operator_graphical_checks": 4,
+    "operator_readable_unassisted_reboots": 2,
+    "engine_stop_or_completion_proven": false,
+    "ownership_or_free_space_proven": false,
+    "physical_allocator_provider": false,
+    "usb_byte_readback": false
+  },
+  "physical_allocator_provider": false,
+  "new_gpu_stores": [],
+  "limits": [
+    "Original board/inherited operational configuration only",
+    "Two snapshots do not prove every engine stopped or prevent later work",
+    "No table walk,VRAM contents,complete exclusions,scratch placement or ownership proof",
+    "No stop/reset/write,completion/DMA isolation,allocation/free/reuse or independent output",
+    "Native/rescue regression qualified only for this image and original inherited configuration;software faults do not qualify hardware GPU reset/hang recovery"
+  ]
+}

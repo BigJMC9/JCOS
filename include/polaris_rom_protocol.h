@@ -4,7 +4,8 @@
 #define POLARIS_ROM_LIMIT (256U * 1024U)
 #define POLARIS_ROM_CONNECTORS 16U
 #define POLARIS_ROM_VA 0x24000000000ULL
-#define POLARIS_ROM_HEADER(op) ((4ULL << 32) | (op))
+#define POLARIS_ROM_VERSION 5U
+#define POLARIS_ROM_HEADER(op) (((JcosU64)POLARIS_ROM_VERSION << 32) | (op))
 #define POLARIS_ROM_QUERY 1U
 #define POLARIS_ROM_STOP 2U
 #define POLARIS_ROM_READ_BYTES 3U
@@ -19,7 +20,36 @@
 #define POLARIS_ROM_ENCODER_LIMIT 32U
 #define POLARIS_ROM_PATH_OBJECTS 8U
 #define POLARIS_ROM_TOPOLOGY_FLAGS 15U
-#define POLARIS_ROM_QUERIES (POLARIS_ROM_TOPOLOGY_BASE + POLARIS_ROM_CONNECTORS * POLARIS_ROM_TOPOLOGY_WORDS)
+#define POLARIS_ROM_MEMORY_BASE (POLARIS_ROM_TOPOLOGY_BASE + POLARIS_ROM_CONNECTORS * POLARIS_ROM_TOPOLOGY_WORDS)
+#define POLARIS_ROM_MEMORY_WORDS 5U
+#define POLARIS_ROM_QUERIES (POLARIS_ROM_MEMORY_BASE + POLARIS_ROM_MEMORY_WORDS)
+/* Firmware declarations only. Offsets are relative to VRAM,not CPU/GPU
+ * addresses. Neither an absent request nor a successful report proves free VRAM. */
+typedef enum {
+ POLARIS_ROM_MEMORY_OK=0,POLARIS_ROM_MEMORY_ABSENT,POLARIS_ROM_MEMORY_BOUNDS,
+ POLARIS_ROM_MEMORY_REVISION,POLARIS_ROM_MEMORY_FLAGS,POLARIS_ROM_MEMORY_EXTENT
+} PolarisRomMemoryStatus;
+/* Independent receiver validation of the private five-word report.
+ * 0:status16/format8/revision8/tableOffset16/tableBytes16
+ * 1:rawStart32/firmwareKB16/driverKB16;2:offsetBytes;3:firmwareBytes;4:driverBytes. */
+static inline int polaris_rom_memory_report_valid(const JcosU64 *w,JcosU32 image_bytes) {
+ if(!w || image_bytes<0x4AU || image_bytes>POLARIS_ROM_LIMIT)return 0;
+ JcosU32 status=(JcosU32)(w[0]&65535U);
+ if(status>POLARIS_ROM_MEMORY_EXTENT)return 0;
+ if(status){
+  if(w[0]!=status)return 0;
+  for(JcosU32 n=1;n<POLARIS_ROM_MEMORY_WORDS;++n)if(w[n])return 0;
+  return 1;
+ }
+ JcosU32 at=(JcosU32)((w[0]>>32)&65535U),bytes=(JcosU32)(w[0]>>48);
+ if(((w[0]>>16)&65535U)!=0x0501U || bytes!=12U || at<0x4AU ||
+    at>image_bytes || bytes>image_bytes-at)return 0;
+ JcosU32 raw=(JcosU32)w[1];
+ JcosU64 offset=(JcosU64)(raw&0x3FFFFFFFU)*1024ULL;
+ JcosU64 firmware=((w[1]>>32)&65535U)*1024ULL,driver=(w[1]>>48)*1024ULL;
+ return (raw>>30)<=2U && offset<=(1ULL<<40) && firmware<=(1ULL<<40)-offset &&
+  w[2]==offset && w[3]==firmware && w[4]==driver;
+}
 typedef enum {
  POLARIS_ROM_TOPOLOGY_OK=0,POLARIS_ROM_TOPOLOGY_ABSENT,POLARIS_ROM_TOPOLOGY_BOUNDS,
  POLARIS_ROM_TOPOLOGY_REVISION,POLARIS_ROM_TOPOLOGY_UNSUPPORTED,POLARIS_ROM_TOPOLOGY_DUPLICATE,

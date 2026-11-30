@@ -10,7 +10,8 @@ static const PolarisHardwareProfile rx570_gigabyte_dp={
  .access={.mmio_bar=5,.rebind_page=0x6000,.link_pages={0x12000,0x13000,0x15000},.mmio_bytes=0x40000ULL},
  .pipeline={.pipe=0,.crtc_control=0x80410311U,.target_vtotal=1132,.vertical_control=0x11,
   .original_vertical={0,0,0},.vertical_report_head=0x10000ULL,
-  .vertical_report_tail={0,0x46C00000000ULL,0x46C00000000ULL,0x46C00000001ULL,0x1100000002ULL,2,0,1}}
+  .vertical_report_tail={0,0x46C00000000ULL,0x46C00000000ULL,0x46C00000001ULL,0x1100000002ULL,2,0,1}},
+ .dp={.original={0x10201U,0,0x01000000U,0,2},.page=0x13000}
 };
 const PolarisHardwareProfile *polaris_profile_qualified(void){return &rx570_gigabyte_dp;}
 bool polaris_profile_valid(const PolarisHardwareProfile *p){return p==&rx570_gigabyte_dp;}
@@ -24,6 +25,8 @@ const PolarisHardwareProfile *polaris_profile_detect(const PciDevice *d,const Di
 bool polaris_surface_runtime_init(const PolarisHardwareProfile *p,u64 cpu,u64 bytes,PolarisSurfaceRuntime *out){
  if(!out)return false;k_memset(out,0,sizeof(*out));
  if(!polaris_profile_valid(p) || (cpu&0xFFFULL) || bytes!=p->surface.bytes || bytes>~0ULL-cpu)return false;
+ if(!jcos_scanout_layout_decode((u64)p->surface.width|((u64)p->surface.height<<32),
+    (u64)p->surface.stride|((u64)p->surface.format<<32),bytes,&out->layout))return false;
  out->profile=p;out->cpu_base=cpu;out->bytes=bytes;out->gpu_address=p->surface.gpu_address;
  out->pipe=p->pipeline.pipe;out->crtc_control=p->pipeline.crtc_control;return true;
 }
@@ -31,7 +34,10 @@ bool polaris_surface_runtime_valid(const PolarisSurfaceRuntime *r){
  return r && polaris_profile_valid(r->profile) && !(r->cpu_base&0xFFFULL) &&
   r->bytes==r->profile->surface.bytes && r->bytes<=~0ULL-r->cpu_base &&
   r->gpu_address==r->profile->surface.gpu_address && r->pipe==r->profile->pipeline.pipe &&
-  r->crtc_control==r->profile->pipeline.crtc_control;
+  r->crtc_control==r->profile->pipeline.crtc_control && jcos_scanout_layout_valid(&r->layout) &&
+  r->layout.width==r->profile->surface.width && r->layout.height==r->profile->surface.height &&
+  r->layout.stride_pixels==r->profile->surface.stride && r->layout.pixel_format==r->profile->surface.format &&
+  r->layout.backing_bytes==r->bytes;
 }
 bool polaris_display_runtime_init(const PolarisHardwareProfile *p,const FramebufferInfo *i,PolarisDisplayRuntime *out){
  if(!out)return false;k_memset(out,0,sizeof(*out));

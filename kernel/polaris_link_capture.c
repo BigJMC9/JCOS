@@ -1,4 +1,8 @@
 #include "polaris_link.h"
+#include "polaris_memory_map.h"
+#include "polaris_reservation.h"
+#include "polaris_vm.h"
+#include "polaris_engine.h"
 #include "terminal.h"
 #ifndef JCOS_POLARIS_NATIVE_WRITE
 #define JCOS_POLARIS_NATIVE_WRITE 0
@@ -13,6 +17,7 @@
 #include "timer.h"
 #include "device_mmio.h"
 #include "lib.h"
+#include "polaris_rom.h"
 static PciAssignment assignment;
 static PolarisMmioBinding binding;
 static PolarisMmioHold hold;
@@ -122,7 +127,281 @@ void polaris_link_capture_run(const BootInfo *boot){capture(boot,false,false,fal
 void polaris_timing_capture_run(const BootInfo *boot){capture(boot,true,false,false);}
 void polaris_vertical_capture_run(const BootInfo *boot){capture(boot,true,true,false);}
 void polaris_stream_capture_run(const BootInfo *boot){capture(boot,true,true,true);}
+void polaris_memory_map_capture(const BootInfo *boot){
+ terminal_writeln("POLARIS MEMORY MAP V1 / READ-ONLY SIZE AND APERTURE OBSERVATION");
+ if(attempted){terminal_writeln("REFUSED: ONE LINK/TIMING/MEMORY ATTEMPT PER BOOT; NO RETRY OR ASSIGNMENT REUSE.");return;}
+ PolarisReadReport readiness;const u32 local=POLARIS_READ_BLOCK_TARGET|POLARIS_READ_BLOCK_BAR_PLAN|POLARIS_READ_BLOCK_POWER|POLARIS_READ_BLOCK_CPU|POLARIS_READ_BLOCK_UART|POLARIS_READ_BLOCK_SCANOUT;
+ const PolarisHardwareProfile *p=polaris_profile_qualified();
+ if(!boot || !polaris_read_profile_inspect(boot,&readiness) || (readiness.blockers&local) ||
+    !timer_initialized() || !timer_frequency() || !scheduler_preemption_enabled() ||
+    !device_mmio_interrupts_enabled() || !serial_available() || !framebuffer_firmware_valid() ||
+    !framebuffer_writers_idle() || display_direct_state()!=DISPLAY_LEASE_KERNEL ||
+    boot->framebuffer_base!=p->surface.cpu_base || boot->framebuffer_size!=p->surface.bytes ||
+    boot->framebuffer_width!=p->surface.width || boot->framebuffer_height!=p->surface.height ||
+    boot->framebuffer_pixels_per_scanline!=p->surface.stride || boot->framebuffer_pixel_format!=p->surface.format){
+  terminal_writeln("REFUSED: EXACT BOARD/GOP/BAR5/D0/CPU/SERIAL/KERNEL-LEASE PROFILE REQUIRED.");return;
+ }
+ const PciDevice *device=0;
+ for(u32 i=0;i<pci_device_count();++i){const PciDevice *d=pci_device(i);if(display_probe_matches_gop(boot,d)){if(device){terminal_writeln("REFUSED: AMBIGUOUS SELECTED DEVICE.");return;}device=d;}}
+ DisplayProbeInfo info;BootDisplayBar aperture,after;
+ if(!device || !display_probe_read(device,&info) || !display_probe_firmware_bar(boot,device,&info,0,&aperture)){
+  terminal_writeln("REFUSED: COMPLETE CURRENT FIRMWARE BAR0 EXTENT REQUIRED.");return;
+ }
+ attempted=true;
+ terminal_writeln("PLAN: TWO FOUR-FIELD SAMPLES; MAXIMUM EIGHT ORDERED DWORD LOAD ATTEMPTS; NO RETRY.");
+ terminal_writeln("RO/NX/UC PAGES; TWO-SECOND SOFTWARE ADMISSION; NOT A BUS-TRANSACTION TIMEOUT.");
+ u32 samples[POLARIS_MEMORY_SAMPLES]={0},reads=0,frequency=timer_frequency();bool captured=false;
+ if(!pci_assignment_create(&assignment,device) || !pci_assignment_claim_supervised(&assignment,&cap) ||
+    !polaris_mmio_prepare_supervised(&binding,boot,&assignment,cap) ||
+    !polaris_mmio_prepare_location(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_prepare_memory(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_hold_acquire(&hold,&binding,polaris_mmio_binding_identity(&binding),process_kernel(),&hold_id))goto finish;
+ u64 start=timer_ticks();
+ for(u32 i=0;i<POLARIS_MEMORY_SAMPLES;++i){
+  if(!admitted(start,frequency))goto finish;
+  terminal_write("GPU MEMORY READ #");terminal_write_u64(i+1);terminal_write(" FIELD=");terminal_write_u64(i%POLARIS_MEMORY_FIELDS);terminal_putchar('\n');
+  if(!admitted(start,frequency))goto finish;
+  ++reads;
+  if(!polaris_mmio_read_memory_held(&hold,hold_id,process_kernel(),(PolarisMemoryField)(i%POLARIS_MEMORY_FIELDS),&samples[i]) || samples[i]==~0U)goto finish;
+  terminal_write(" VALUE=");terminal_write_hex(samples[i]);terminal_putchar('\n');
+ }
+ captured=admitted(start,frequency) && display_probe_read(device,&info) &&
+  display_probe_firmware_bar(boot,device,&info,0,&after) && aperture.base==after.base &&
+  aperture.size==after.size && aperture.flags==after.flags && aperture.reserved==after.reserved;
+finish:
+ terminal_write("MEMORY CAPTURE LOAD ATTEMPTS=");terminal_write_u64(reads);terminal_putchar('\n');
+ bool cleaned=release();
+ terminal_writeln(cleaned?"MEMORY MMIO CLOSED/UNMAPPED; HOLD AND CAP REMOVED.":"MEMORY CLEANUP RETAINED; NO ACCESS REOPEN OR REPLAY.");
+ if(pci_assignment_valid(&assignment) && pci_assignment_state(&assignment)==PCI_ASSIGNMENT_QUARANTINED)
+  terminal_writeln("INHERITED ASSIGNMENT QUARANTINED; ORDINARY RELEASE/REUSE NOT QUALIFIED.");
+ PolarisMemoryMap result;
+ if(!captured || !cleaned || !polaris_memory_map_decode(boot,&aperture,samples,&result)){
+  k_memset(samples,0,sizeof(samples));terminal_writeln("MEMORY OBSERVATION REFUSED/INCOMPLETE; NO DECODED MAP.");return;
+ }
+ terminal_write("INSTALLED VRAM BYTES=");terminal_write_hex(result.installed_bytes);
+ terminal_write(" GPU START=");terminal_write_hex(result.gpu_start);terminal_write(" END(EXCLUSIVE)=");terminal_write_hex(result.gpu_end);terminal_putchar('\n');
+ terminal_write("CPU APERTURE BASE=");terminal_write_hex(result.aperture_cpu);terminal_write(" BYTES=");terminal_write_hex(result.aperture_bytes);
+ terminal_write(" HDP GPU BASE=");terminal_write_hex(result.hdp_start);terminal_putchar('\n');
+ terminal_write("RETAINED GOP OFFSET=");terminal_write_hex(result.gop_offset);terminal_write(" BYTES=");terminal_write_hex(result.gop_bytes);
+ terminal_write(" MC_VM_FB_OFFSET RAW=");terminal_write_hex(result.raw_fb_offset);terminal_putchar('\n');
+ terminal_writeln("MEMORY OBSERVATION COMPLETE; NO FREE-VRAM, OWNED-ARENA, ALLOCATION OR RELEASE AUTHORITY.");
+}
+void polaris_vm_capture(const BootInfo *boot){
+ terminal_writeln("POLARIS VM INVENTORY V1 / READ-ONLY INHERITED CONFIGURATION; NO TABLE WALK");
+ if(attempted){terminal_writeln("REFUSED: ONE LINK/TIMING/MEMORY ATTEMPT PER BOOT; NO RETRY OR ASSIGNMENT REUSE.");return;}
+ PolarisReadReport readiness;const u32 local=POLARIS_READ_BLOCK_TARGET|POLARIS_READ_BLOCK_BAR_PLAN|POLARIS_READ_BLOCK_POWER|POLARIS_READ_BLOCK_CPU|POLARIS_READ_BLOCK_UART|POLARIS_READ_BLOCK_SCANOUT;
+ const PolarisHardwareProfile *p=polaris_profile_qualified();
+ if(!boot || !polaris_read_profile_inspect(boot,&readiness) || (readiness.blockers&local) ||
+    !timer_initialized() || !timer_frequency() || !scheduler_preemption_enabled() ||
+    !device_mmio_interrupts_enabled() || !serial_available() || !framebuffer_firmware_valid() ||
+    !framebuffer_writers_idle() || display_direct_state()!=DISPLAY_LEASE_KERNEL ||
+    boot->framebuffer_base!=p->surface.cpu_base || boot->framebuffer_size!=p->surface.bytes ||
+    boot->framebuffer_width!=p->surface.width || boot->framebuffer_height!=p->surface.height ||
+    boot->framebuffer_pixels_per_scanline!=p->surface.stride || boot->framebuffer_pixel_format!=p->surface.format){
+  terminal_writeln("REFUSED: EXACT BOARD/GOP/BAR5/D0/CPU/SERIAL/KERNEL-LEASE PROFILE REQUIRED.");return;
+ }
+ const PciDevice *device=0;
+ for(u32 i=0;i<pci_device_count();++i){const PciDevice *d=pci_device(i);if(display_probe_matches_gop(boot,d)){if(device){terminal_writeln("REFUSED: AMBIGUOUS SELECTED DEVICE.");return;}device=d;}}
+ DisplayProbeInfo info;BootDisplayBar aperture,after;
+ if(!device || !display_probe_read(device,&info) || !display_probe_firmware_bar(boot,device,&info,0,&aperture)){
+  terminal_writeln("REFUSED: COMPLETE CURRENT FIRMWARE BAR0 EXTENT REQUIRED.");return;
+ }
+ attempted=true;
+ terminal_writeln("PLAN: SIX CRTC BEFORE/AFTER; TWO FOUR-MEMORY/25-VM SAMPLES; MAXIMUM 70 LOAD ATTEMPTS.");
+ terminal_writeln("OPERATIONAL GMC/DCE; NO HOTPLUG/POWER/RESET; RO/NX/UC; TWO-SECOND ADMISSION; NO BUS TIMEOUT.");
+ u32 values[POLARIS_VM_LOADS],reads=0,frequency=timer_frequency();bool captured=false;
+ k_memset(values,0,sizeof(values));
+ if(!pci_assignment_create(&assignment,device) || !pci_assignment_claim_supervised(&assignment,&cap) ||
+    !polaris_mmio_prepare_supervised(&binding,boot,&assignment,cap) ||
+    !polaris_mmio_prepare_location(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_prepare_memory(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_prepare_vm(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_hold_acquire(&hold,&binding,polaris_mmio_binding_identity(&binding),process_kernel(),&hold_id))goto finish;
+ u64 start=timer_ticks();
+ for(u32 i=0;i<POLARIS_VM_LOADS;++i){
+  if(!admitted(start,frequency))goto finish;
+  if(i==6 && !polaris_vm_prefix(values))goto finish;
+  if((i==10 || i==10+POLARIS_VM_SAMPLE_FIELDS) && !polaris_vm_memory_prefix(boot,&aperture,values,i!=10))goto finish;
+  terminal_write("GPU VM READ #");terminal_write_u64(i+1);terminal_write(" INDEX=");terminal_write_u64(i);terminal_putchar('\n');
+  if(!admitted(start,frequency))goto finish;
+  ++reads;bool ok;
+  if(i<6 || i>=POLARIS_VM_LOADS-6)ok=polaris_mmio_read_held(&hold,hold_id,process_kernel(),i<6?i:i-(POLARIS_VM_LOADS-6),POLARIS_REG_CRTC_CONTROL,&values[i]);
+  else {u32 f=(i-6)%POLARIS_VM_SAMPLE_FIELDS;ok=f<4?
+    polaris_mmio_read_memory_held(&hold,hold_id,process_kernel(),(PolarisMemoryField)f,&values[i]):
+    polaris_mmio_read_vm_held(&hold,hold_id,process_kernel(),f-4,&values[i]);}
+  if(!ok || values[i]==~0U)goto finish;
+  terminal_write(" VALUE=");terminal_write_hex(values[i]);terminal_putchar('\n');
+ }
+ captured=admitted(start,frequency) && display_probe_read(device,&info) &&
+  display_probe_firmware_bar(boot,device,&info,0,&after) && aperture.base==after.base &&
+  aperture.size==after.size && aperture.flags==after.flags && aperture.reserved==after.reserved;
+finish:
+ terminal_write("VM CAPTURE LOAD ATTEMPTS=");terminal_write_u64(reads);terminal_putchar('\n');
+ bool cleaned=release();
+ terminal_writeln(cleaned?"VM MMIO CLOSED/UNMAPPED; HOLD AND CAP REMOVED.":"VM CLEANUP RETAINED; NO ACCESS REOPEN OR REPLAY.");
+ if(pci_assignment_valid(&assignment) && pci_assignment_state(&assignment)==PCI_ASSIGNMENT_QUARANTINED)
+  terminal_writeln("INHERITED ASSIGNMENT QUARANTINED; ORDINARY RELEASE/REUSE NOT QUALIFIED.");
+ PolarisVmObservation result;
+ if(!captured || !cleaned || !polaris_vm_decode(boot,&aperture,values,&result)){
+  k_memset(values,0,sizeof(values));terminal_writeln("VM OBSERVATION REFUSED/INCOMPLETE; NO CONFIGURATION REPORT.");return;
+ }
+ for(u32 f=0;f<POLARIS_VM_FIELDS;++f){
+  u32 offset=0;(void)polaris_vm_offset(f,p->access.mmio_bytes,&offset);
+  terminal_write("VM FIELD=");terminal_write_u64(f);terminal_write(" OFFSET=");terminal_write_hex(offset);
+  terminal_write(" RAW=");terminal_write_hex(result.raw[f]);terminal_putchar('\n');
+ }
+ terminal_writeln("VM OBSERVATION COMPLETE; RAW CONFIGURATION ONLY; TABLE EXTENTS/OWNERSHIP UNPROVEN.");
+ terminal_writeln("NO PTE WALK, VRAM CONTENT ACCESS, GPU STORE, ALLOCATION, COMPLETION OR REUSE AUTHORITY.");
+}
+void polaris_engine_capture(const BootInfo *boot){
+ terminal_writeln("POLARIS ENGINE INVENTORY V1 / READ-ONLY; NO HALT/RESET/ALLOCATION");
+ if(attempted){terminal_writeln("REFUSED: ONE LINK/TIMING/MEMORY ATTEMPT PER BOOT; NO RETRY OR ASSIGNMENT REUSE.");return;}
+ PolarisReadReport readiness;const u32 local=POLARIS_READ_BLOCK_TARGET|POLARIS_READ_BLOCK_BAR_PLAN|POLARIS_READ_BLOCK_POWER|POLARIS_READ_BLOCK_CPU|POLARIS_READ_BLOCK_UART|POLARIS_READ_BLOCK_SCANOUT;
+ const PolarisHardwareProfile *p=polaris_profile_qualified();
+ if(!boot || !polaris_read_profile_inspect(boot,&readiness) || (readiness.blockers&local) ||
+    !timer_initialized() || !timer_frequency() || !scheduler_preemption_enabled() ||
+    !device_mmio_interrupts_enabled() || !serial_available() || !framebuffer_firmware_valid() ||
+    !framebuffer_writers_idle() || display_direct_state()!=DISPLAY_LEASE_KERNEL ||
+    boot->framebuffer_base!=p->surface.cpu_base || boot->framebuffer_size!=p->surface.bytes ||
+    boot->framebuffer_width!=p->surface.width || boot->framebuffer_height!=p->surface.height ||
+    boot->framebuffer_pixels_per_scanline!=p->surface.stride || boot->framebuffer_pixel_format!=p->surface.format){
+  terminal_writeln("REFUSED: EXACT BOARD/GOP/BAR5/D0/CPU/SERIAL/KERNEL-LEASE PROFILE REQUIRED.");return;
+ }
+ const PciDevice *device=0;
+ for(u32 i=0;i<pci_device_count();++i){const PciDevice *d=pci_device(i);if(display_probe_matches_gop(boot,d)){if(device){terminal_writeln("REFUSED: AMBIGUOUS SELECTED DEVICE.");return;}device=d;}}
+ DisplayProbeInfo info;BootDisplayBar aperture,after;
+ if(!device || !display_probe_read(device,&info) || !display_probe_firmware_bar(boot,device,&info,0,&aperture)){
+  terminal_writeln("REFUSED: COMPLETE CURRENT FIRMWARE BAR0 EXTENT REQUIRED.");return;
+ }
+ attempted=true;
+ terminal_writeln("PLAN: SIX CRTC BEFORE/AFTER; TWO FOUR-MEMORY/25-VM/EIGHT-ENGINE SAMPLES; MAXIMUM 86 LOAD ATTEMPTS.");
+ terminal_writeln("OPERATIONAL GMC/DCE/GC/SDMA REGISTER DOMAINS ASSUMED; NO HOTPLUG/POWER/RESET; RO/NX/UC; TWO-SECOND ADMISSION; NO BUS TIMEOUT.");
+ u32 values[POLARIS_ENGINE_LOADS],reads=0,frequency=timer_frequency();bool captured=false;
+ k_memset(values,0,sizeof(values));
+ if(!pci_assignment_create(&assignment,device) || !pci_assignment_claim_supervised(&assignment,&cap) ||
+    !polaris_mmio_prepare_supervised(&binding,boot,&assignment,cap) ||
+    !polaris_mmio_prepare_location(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_prepare_memory(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_prepare_vm(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_prepare_engine(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_hold_acquire(&hold,&binding,polaris_mmio_binding_identity(&binding),process_kernel(),&hold_id))goto finish;
+ u64 start=timer_ticks();
+ for(u32 i=0;i<POLARIS_ENGINE_LOADS;++i){
+  if(!admitted(start,frequency))goto finish;
+  if(i==6 && !polaris_vm_prefix(values))goto finish;
+  if((i==10 || i==10+POLARIS_ENGINE_SAMPLE_FIELDS) && !polaris_engine_memory_prefix(boot,&aperture,values,i!=10))goto finish;
+  if((i==35 || i==35+POLARIS_ENGINE_SAMPLE_FIELDS) && !polaris_engine_vm_prefix(values,i!=35))goto finish;
+  terminal_write("GPU ENGINE READ #");terminal_write_u64(i+1);terminal_write(" INDEX=");terminal_write_u64(i);terminal_putchar('\n');
+  if(!admitted(start,frequency))goto finish;
+  ++reads;bool ok;
+  if(i<6 || i>=POLARIS_ENGINE_LOADS-6)ok=polaris_mmio_read_held(&hold,hold_id,process_kernel(),i<6?i:i-(POLARIS_ENGINE_LOADS-6),POLARIS_REG_CRTC_CONTROL,&values[i]);
+  else {u32 f=(i-6)%POLARIS_ENGINE_SAMPLE_FIELDS;ok=f<4?
+    polaris_mmio_read_memory_held(&hold,hold_id,process_kernel(),(PolarisMemoryField)f,&values[i]):
+    f<POLARIS_VM_SAMPLE_FIELDS?polaris_mmio_read_vm_held(&hold,hold_id,process_kernel(),f-4,&values[i]):
+    polaris_mmio_read_engine_held(&hold,hold_id,process_kernel(),f-POLARIS_VM_SAMPLE_FIELDS,&values[i]);}
+  if(!ok || values[i]==~0U)goto finish;
+  terminal_write(" VALUE=");terminal_write_hex(values[i]);terminal_putchar('\n');
+ }
+ captured=admitted(start,frequency) && display_probe_read(device,&info) &&
+  display_probe_firmware_bar(boot,device,&info,0,&after) && aperture.base==after.base &&
+  aperture.size==after.size && aperture.flags==after.flags && aperture.reserved==after.reserved;
+finish:
+ terminal_write("ENGINE CAPTURE LOAD ATTEMPTS=");terminal_write_u64(reads);terminal_putchar('\n');
+ bool cleaned=release();
+ terminal_writeln(cleaned?"ENGINE MMIO CLOSED/UNMAPPED; HOLD AND CAP REMOVED.":"ENGINE CLEANUP RETAINED; NO ACCESS REOPEN OR REPLAY.");
+ if(pci_assignment_valid(&assignment) && pci_assignment_state(&assignment)==PCI_ASSIGNMENT_QUARANTINED)
+  terminal_writeln("INHERITED ASSIGNMENT QUARANTINED; ORDINARY RELEASE/REUSE NOT QUALIFIED.");
+ PolarisEngineObservation result;
+ if(!captured || !cleaned || !polaris_engine_decode(boot,&aperture,values,&result)){
+  k_memset(values,0,sizeof(values));terminal_writeln("ENGINE OBSERVATION REFUSED/INCOMPLETE; NO CONFIGURATION REPORT.");return;
+ }
+ for(u32 f=0;f<POLARIS_ENGINE_FIELDS;++f){
+  u32 offset=0;(void)polaris_engine_offset(f,p->access.mmio_bytes,&offset);
+  terminal_write("ENGINE FIELD=");terminal_write_u64(f);terminal_write(" OFFSET=");terminal_write_hex(offset);
+  terminal_write(" FIRST=");terminal_write_hex(result.raw[0][f]);terminal_write(" SECOND=");terminal_write_hex(result.raw[1][f]);terminal_putchar('\n');
+ }
+ terminal_write("ENGINE SNAPSHOT FLAGS FIRST=");terminal_write_hex(result.flags[0]);terminal_write(" SECOND=");terminal_write_hex(result.flags[1]);
+ terminal_write(" CHANGED MASK=");terminal_write_hex(result.changed_mask);terminal_putchar('\n');
+ terminal_writeln("ENGINE OBSERVATION COMPLETE; TWO SNAPSHOTS ONLY; NO ENGINE STOP OR COMPLETION PROOF.");
+ terminal_writeln("NO HALT/RESET/VRAM ACCESS, GPU STORE, ALLOCATION, OWNERSHIP OR REUSE AUTHORITY.");
+}
+void polaris_reservation_capture(const BootInfo *boot){
+ terminal_writeln("POLARIS RESERVATION V2 / READ-ONLY PRE-OS EXCLUSION PLAN; NO VRAM ACCESS");
+ if(attempted){terminal_writeln("REFUSED: ONE LINK/TIMING/MEMORY ATTEMPT PER BOOT; NO RETRY OR ASSIGNMENT REUSE.");return;}
+ PolarisReadReport readiness;const u32 local=POLARIS_READ_BLOCK_TARGET|POLARIS_READ_BLOCK_BAR_PLAN|POLARIS_READ_BLOCK_POWER|POLARIS_READ_BLOCK_CPU|POLARIS_READ_BLOCK_UART|POLARIS_READ_BLOCK_SCANOUT;
+ const PolarisHardwareProfile *p=polaris_profile_qualified();
+ if(!boot || !polaris_read_profile_inspect(boot,&readiness) || (readiness.blockers&local) ||
+    !timer_initialized() || !timer_frequency() || !scheduler_preemption_enabled() ||
+    !device_mmio_interrupts_enabled() || !serial_available() || !framebuffer_firmware_valid() ||
+    !framebuffer_writers_idle() || display_direct_state()!=DISPLAY_LEASE_KERNEL ||
+    boot->framebuffer_base!=p->surface.cpu_base || boot->framebuffer_size!=p->surface.bytes ||
+    boot->framebuffer_width!=p->surface.width || boot->framebuffer_height!=p->surface.height ||
+    boot->framebuffer_pixels_per_scanline!=p->surface.stride || boot->framebuffer_pixel_format!=p->surface.format){
+  terminal_writeln("REFUSED: EXACT BOARD/GOP/BAR5/D0/CPU/SERIAL/KERNEL-LEASE PROFILE REQUIRED.");return;
+ }
+ const PciDevice *device=0;
+ for(u32 i=0;i<pci_device_count();++i){const PciDevice *d=pci_device(i);if(display_probe_matches_gop(boot,d)){if(device){terminal_writeln("REFUSED: AMBIGUOUS SELECTED DEVICE.");return;}device=d;}}
+ DisplayProbeInfo info;BootDisplayBar aperture,after;
+ if(!device || !display_probe_read(device,&info) || !display_probe_firmware_bar(boot,device,&info,0,&aperture)){
+  terminal_writeln("REFUSED: COMPLETE CURRENT FIRMWARE BAR0 EXTENT REQUIRED.");return;
+ }
+ attempted=true;
+ terminal_writeln("PLAN: SIX CRTC BEFORE/AFTER; TWO MEMORY/VGA/VIEWPORT SAMPLES; MAXIMUM 24 ORDERED LOAD ATTEMPTS.");
+ terminal_writeln("RO/NX/UC; TWO-SECOND SOFTWARE ADMISSION; NO BUS TIMEOUT, RETRY, STORE OR ALLOCATION.");
+ u32 values[POLARIS_RESERVATION_LOADS]={0},reads=0,frequency=timer_frequency();bool captured=false;
+ if(!pci_assignment_create(&assignment,device) || !pci_assignment_claim_supervised(&assignment,&cap) ||
+    !polaris_mmio_prepare_supervised(&binding,boot,&assignment,cap) ||
+    !polaris_mmio_prepare_location(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_prepare_memory(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_prepare_reservation(&binding,boot,process_kernel(),polaris_mmio_binding_identity(&binding)) ||
+    !polaris_mmio_hold_acquire(&hold,&binding,polaris_mmio_binding_identity(&binding),process_kernel(),&hold_id))goto finish;
+ u64 start=timer_ticks();
+ for(u32 i=0;i<POLARIS_RESERVATION_LOADS;++i){
+  if(!admitted(start,frequency))goto finish;
+  if(i==6 && !polaris_reservation_prefix_admitted(values))goto finish;
+  terminal_write("GPU RESERVATION READ #");terminal_write_u64(i+1);terminal_write(" INDEX=");terminal_write_u64(i);terminal_putchar('\n');
+  if(!admitted(start,frequency))goto finish;
+  ++reads;bool ok;
+  if(i<6 || i>=18)ok=polaris_mmio_read_held(&hold,hold_id,process_kernel(),i<6?i:i-18,POLARIS_REG_CRTC_CONTROL,&values[i]);
+  else {u32 f=(i-6)%6;ok=f<4?polaris_mmio_read_memory_held(&hold,hold_id,process_kernel(),(PolarisMemoryField)f,&values[i]):
+       polaris_mmio_read_reservation_held(&hold,hold_id,process_kernel(),f-4,&values[i]);}
+  if(!ok || values[i]==~0U)goto finish;
+  terminal_write(" VALUE=");terminal_write_hex(values[i]);terminal_putchar('\n');
+ }
+ captured=admitted(start,frequency) && display_probe_read(device,&info) &&
+  display_probe_firmware_bar(boot,device,&info,0,&after) && aperture.base==after.base &&
+  aperture.size==after.size && aperture.flags==after.flags && aperture.reserved==after.reserved;
+finish:
+ terminal_write("RESERVATION CAPTURE LOAD ATTEMPTS=");terminal_write_u64(reads);terminal_putchar('\n');
+ bool cleaned=release();
+ terminal_writeln(cleaned?"RESERVATION MMIO CLOSED/UNMAPPED; HOLD AND CAP REMOVED.":"RESERVATION CLEANUP RETAINED; NO ACCESS REOPEN OR REPLAY.");
+ if(pci_assignment_valid(&assignment) && pci_assignment_state(&assignment)==PCI_ASSIGNMENT_QUARANTINED)
+  terminal_writeln("INHERITED ASSIGNMENT QUARANTINED; ORDINARY RELEASE/REUSE NOT QUALIFIED.");
+ u64 rom[POLARIS_ROM_MEMORY_WORDS];PolarisReservationPlan plan;
+ if(!captured || !cleaned || !polaris_rom_memory_copy(boot,rom) ||
+    !polaris_reservation_decode(boot,&aperture,values,rom,boot->framebuffer_rom_size,&plan)){
+  terminal_writeln("RESERVATION OBSERVATION REFUSED/INCOMPLETE; NO CANDIDATE PLAN.");return;
+ }
+ terminal_write("VGA CONTROL=");terminal_write_hex(plan.vga_control);terminal_write(" VIEWPORT=");terminal_write_hex(plan.viewport);
+ terminal_write(" PRE-OS BYTES=");terminal_write_hex(plan.pre_os_bytes);terminal_putchar('\n');
+ terminal_write("CONSERVATIVE LOW EXCLUSION BYTES=");terminal_write_hex(plan.low_reserved_bytes);
+ terminal_write(" DECLARED FIRMWARE OFFSET=");terminal_write_hex(plan.firmware_offset);terminal_write(" BYTES=");terminal_write_hex(plan.firmware_bytes);terminal_putchar('\n');
+ terminal_write("DRIVER ACCESS RULE=");terminal_write_u64(plan.driver_rule);terminal_write(" OFFSET=");terminal_write_hex(plan.driver_offset);
+ terminal_write(" BYTES=");terminal_write_hex(plan.driver_request_bytes);terminal_writeln("; DECLARATION ONLY; LIVE PLACEMENT UNVERIFIED.");
+ for(u32 i=0;i<plan.exclusion_count;++i){
+  terminal_write("EXCLUSION ");terminal_write_u64(i);terminal_write(" OFFSET=");terminal_write_hex(plan.exclusions[i].offset);
+  terminal_write(" BYTES=");terminal_write_hex(plan.exclusions[i].bytes);terminal_putchar('\n');
+ }
+ terminal_write("CANDIDATE OFFSET=");terminal_write_hex(plan.candidate_offset);terminal_write(" BYTES=");terminal_write_hex(plan.candidate_bytes);
+ terminal_write(" DRIVER REQUEST BYTES=");terminal_write_hex(plan.driver_request_bytes);terminal_putchar('\n');
+ terminal_write("ALLOCATION BLOCKERS=");terminal_write_hex(plan.blockers);terminal_putchar('\n');
+ terminal_writeln("RESERVATION PLAN COMPLETE; CANDIDATE IS UNOWNED; PHYSICAL ALLOCATION REFUSED.");
+}
 #else
+void polaris_engine_capture(const BootInfo *boot){(void)boot;terminal_writeln("POLARIS ENGINE INVENTORY: REFUSED; EXPLICIT HARDWARE BUILD PROFILE REQUIRED.");}
+void polaris_vm_capture(const BootInfo *boot){(void)boot;terminal_writeln("POLARIS VM INVENTORY: REFUSED; EXPLICIT HARDWARE BUILD PROFILE REQUIRED.");}
+void polaris_reservation_capture(const BootInfo *boot){(void)boot;terminal_writeln("POLARIS RESERVATION: REFUSED; EXPLICIT HARDWARE BUILD PROFILE REQUIRED.");}
+void polaris_memory_map_capture(const BootInfo *boot){(void)boot;terminal_writeln("POLARIS MEMORY MAP: REFUSED; EXPLICIT HARDWARE BUILD PROFILE REQUIRED.");}
 void polaris_stream_capture_run(const BootInfo *boot){(void)boot;terminal_writeln("POLARIS DP STREAM CAPTURE: REFUSED; EXPLICIT HARDWARE BUILD PROFILE REQUIRED.");}
 void polaris_vertical_capture_run(const BootInfo *boot){(void)boot;terminal_writeln("POLARIS VERTICAL PREFLIGHT: REFUSED; EXPLICIT HARDWARE BUILD PROFILE REQUIRED.");}
 void polaris_timing_capture_run(const BootInfo *boot){(void)boot;terminal_writeln("POLARIS TIMING CAPTURE: REFUSED; EXPLICIT HARDWARE BUILD PROFILE REQUIRED.");}

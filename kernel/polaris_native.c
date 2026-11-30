@@ -14,6 +14,7 @@
 #include "polaris_observation.h"
 #include "polaris_read_profile.h"
 #include "polaris_vram.h"
+#include "scanout_binding.h"
 #include "display.h"
 #include "framebuffer.h"
 #include "device_mmio.h"
@@ -23,14 +24,15 @@
 #include "arch.h"
 #include "lib.h"
 typedef struct {
-    bool vertical_ready;
-    u32 snapshot[POLARIS_VERTICAL_VALUES];
+    bool vertical_ready,dp_ready;
+    u32 snapshot[POLARIS_STREAM_VALUES];
     u64 report[POLARIS_VERTICAL_WORDS];
 } PolarisRetainedRescueState;
 typedef struct {
     PciAssignment assignment;
     PolarisMmioBinding binding;
     PolarisMmioHold hold;
+    ScanoutBinding storage;
     PolarisDriver primary,rescue;
     GraphicsSupervisorSession policy;
     CapabilityHandle cap;
@@ -43,7 +45,7 @@ typedef struct {
     u64 recovery_started,recovery_output_id;
     bool reconnect_attempted,restart_attempted;
     PolarisDriver *writer;
-    bool vtotal;
+    bool vtotal,dp;
     u32 vtotal_fault_prefix,rescue_fault_prefix;
     /* Kernel-retained originals: never mapped into either driver. */
     PolarisRetainedRescueState rescue_state;
@@ -94,6 +96,7 @@ static bool release_writer(PolarisDriver *d) {
 }
 static void failed(void) {
     g.recovery_pending=false;g.presenter_parked=false;g.terminal_cleanup_pending=false;
+    if(g.storage.self)(void)scanout_binding_close(&g.storage);
     terminal_writeln("NATIVE OPERATION FAILED; STOPPING OWNERS / RETAINING DEVICE QUARANTINE.");
     if (g.output_id) (void)framebuffer_output_revoke(g.output_id);
     bool q=quarantine(),a=true;
@@ -151,6 +154,7 @@ static bool write_value(void *unused,PolarisDisplayRegister f,u32 v) {
     return admitted(0) && polaris_mmio_rebind_write(&g.hold,g.hold_id,f,v);
 }
 static bool execute(PolarisDriver *driver,PolarisProgramPlan *p) {
+    if(!scanout_binding_admitted(&g.storage,driver->role==2))return false;
     PolarisProgramIo io;io.context=0;io.admitted=admitted;io.read=read_value;io.write=write_value;io.wait=wait_tick;
     PolarisProgramResult r;g.start=timer_ticks();g.frequency=timer_frequency();
     bool ok=polaris_driver_program(driver,p,&io,&r);
@@ -174,6 +178,7 @@ static bool vtotal_write(void *unused,u32 field,u32 value){
  return admitted(0) && polaris_mmio_vtotal_write(&g.hold,g.hold_id,field,value);
 }
 static bool execute_vtotal(PolarisDriver *driver,u32 fault){
+ if(!scanout_binding_admitted(&g.storage,driver->role==2))return false;
  PolarisVtotalIo io;io.context=0;io.admitted=admitted;io.read=vtotal_read;io.write=vtotal_write;io.wait=wait_tick;PolarisVtotalResult r;
  g.start=timer_ticks();g.frequency=timer_frequency();
  bool ok=driver->role==2 && g.rescue_fault_prefix ?
@@ -186,6 +191,41 @@ static bool execute_vtotal(PolarisDriver *driver,u32 fault){
  terminal_write(" POLLS=");terminal_write_u64(r.polls);terminal_write(" FRAME DELTA=");terminal_write_u64(r.frame_delta);
  terminal_writeln(ok?" COMPLETE=YES":" COMPLETE=NO; NO REPLAY");
  return ok;
+}
+static bool dp_read(void *unused,u32 field,u32 *out){
+ (void)unused;if(!admitted(0))return false;
+ terminal_write("DP READ FIELD=");terminal_write_u64(field);terminal_putchar('\n');
+ bool ok=admitted(0) && polaris_mmio_dp_read(&g.hold,g.hold_id,field,out);
+ if(ok){terminal_write(" VALUE=");terminal_write_hex(*out);terminal_putchar('\n');}return ok;
+}
+static bool dp_write(void *unused,u32 field,u32 value){
+ (void)unused;if(!admitted(0))return false;
+ terminal_write("GPU DP WRITE FIELD=");terminal_write_u64(field);terminal_write(" VALUE=");terminal_write_hex(value);terminal_putchar('\n');
+ return admitted(0) && polaris_mmio_dp_write(&g.hold,g.hold_id,field,value);
+}
+static bool dp_wait(void *unused,bool prime){
+ (void)unused;
+ if(!g.frequency || g.frequency>POLARIS_DP_MAX_TIMER_HZ || !admitted(0))return false;
+ u64 start=timer_ticks();u32 ticks=prime?POLARIS_DP_PRIME_TICKS:1;
+ /* Count separate IRQ tick transitions,not elapsed time from a potentially
+  * already pending first IRQ. Three transitions at <=1kHz exceed100us. */
+ for(u32 i=0;i<ticks;++i)if(!wait_tick(0))return false;
+ if(prime){terminal_write("DP PRIMING PIT TICKS=");terminal_write_u64(timer_ticks()-start);
+  terminal_write(" HZ=");terminal_write_u64(g.frequency);terminal_writeln("; CONSERVATIVE >=100US; NO BUS TIMEOUT.");}
+ return admitted(0);
+}
+static bool execute_dp(PolarisDriver *driver,u32 prefix){
+ if(!scanout_binding_admitted(&g.storage,driver->role==2))return false;
+ PolarisDpIo io;io.context=0;io.admitted=admitted;io.read=dp_read;io.write=dp_write;io.wait=dp_wait;PolarisDpResult result;
+ g.start=timer_ticks();g.frequency=timer_frequency();
+ bool ok=polaris_driver_dp(driver,&io,prefix,&result);
+ terminal_write("DP OWNER PID=");terminal_write_u64(driver->process_id);terminal_write(" INC=");terminal_write_u64(driver->connection.incarnation);
+ terminal_write(" ROLE=");terminal_write_u64(driver->role);terminal_putchar('\n');
+ terminal_write("DP RESULT: WRITES ATTEMPTED=");terminal_write_u64(result.write_attempts);
+ terminal_write(" READ ATTEMPTS=");terminal_write_u64(result.read_attempts);terminal_write(" READS=");terminal_write_u64(result.reads);
+ terminal_write(" BLANK POLLS=");terminal_write_u64(result.blank_polls);terminal_write(" VERIFY POLLS=");terminal_write_u64(result.verify_polls);
+ terminal_write(" WAITS=");terminal_write_u64(result.waits);terminal_write(" FRAME DELTA=");terminal_write_u64(result.frame_delta);
+ terminal_writeln(ok?" COMPLETE=YES":" COMPLETE=NO; NO REPLAY");return ok;
 }
 static bool observe_vtotal(void){
  u32 *v=g.rescue_state.snapshot;g.frequency=timer_frequency();g.start=timer_ticks();
@@ -209,6 +249,18 @@ static bool observe_vtotal(void){
  const PolarisPipelineProfile *p=&g.runtime.profile->pipeline;
  if(r[0]!=p->vertical_report_head)return false;
  for(u32 i=0;i<8;++i)if(r[10+i]!=p->vertical_report_tail[i])return false;
+ if(g.dp){
+  for(u32 i=86;i<96;++i){
+   if(!admitted(0))return false;
+   terminal_write("DP PREFLIGHT READ #");terminal_write_u64(i+1);terminal_write(" FIELD=");terminal_write_u64((i-86)%5);terminal_putchar('\n');
+   if(!admitted(0) || !polaris_mmio_read_stream_held(&g.hold,g.hold_id,process_kernel(),(i-86)%5,&v[i]) || v[i]==~0U)return false;
+   terminal_write(" VALUE=");terminal_write_hex(v[i]);terminal_putchar('\n');
+  }
+  if(!admitted(0) || !jcos_polaris_dp_snapshot_admitted(v,96))return false;
+  for(u32 i=0;i<10;++i)if(v[86+i]!=g.runtime.profile->dp.original[i%5])return false;
+  g.rescue_state.dp_ready=true;
+  terminal_writeln("DP ORIGINAL CONTROLS RETAINED IN KERNEL; SAME INHERITED LINK/MODE ONLY.");
+ }
  g.rescue_state.vertical_ready=true;
  terminal_writeln("VTOTAL ZERO BASELINE AND RING3 PLAN RETAINED IN KERNEL BEFORE ANY GPU WRITE.");
  terminal_writeln("RO HOLD RETAINED FOR NATIVE OPERATION; DRIVER HAS NO MMIO MAPPING.");return true;
@@ -249,11 +301,22 @@ static bool observe(PolarisPlaneWitness *w) {
     bool ok=!polaris_plane_blockers(w) && !w->values[0][0] && !w->values[1][0] &&
         polaris_vram_observe(g.boot,&g.runtime.aperture,values,locations[0],locations[1],&v) &&
         v.surface_gpu_address==g.runtime.surface.gpu_address && v.surface_cpu_address==g.runtime.framebuffer.physical_base;
-    if(ok){g.runtime.observation=v;g.runtime.surface_observed=true;}return ok;
+    if(!ok)return false;
+    ScanoutTranslation translation={v.surface_cpu_address,v.surface_gpu_address,v.surface_bytes,
+        g.runtime.aperture.base,v.hdp_gpu_start,g.runtime.aperture.size};
+    ScanoutMemoryBacking *backing=framebuffer_storage();
+    if(g.mutated){
+        if(!scanout_binding_matches(&g.storage,backing,&translation) ||
+            !scanout_binding_admitted(&g.storage,true))return false;
+    }else{
+        if(!scanout_binding_import(&g.storage,backing,&g.assignment,process_kernel(),g.cap,&translation))return false;
+        terminal_writeln("IMPORTED SCANOUT BOUND TO EXACT ASSIGNMENT / OBSERVED CPU-GPU SPAN; CHILD PERMANENT.");
+    }
+    g.runtime.observation=v;g.runtime.surface_observed=true;return true;
 }
 static bool show(PolarisDriver *d,bool rescue) {
     ProgramBorrowedMappingSpec mapping;FramebufferInfo info;u64 fb;
-    if (!d->process_id || managed_service_process_id(&d->service)!=d->process_id ||
+    if (!scanout_binding_admitted(&g.storage,rescue) || !d->process_id || managed_service_process_id(&d->service)!=d->process_id ||
         !framebuffer_native_install(&g.runtime.framebuffer,rescue,&g.output_id)) return false;
     g.writer=d;g.presenter_parked=false;
     if (!display_direct_prepare_native(g.output_id,POLARIS_NATIVE_FB_VA,&mapping,&info,&fb) ||
@@ -263,16 +326,16 @@ static bool show(PolarisDriver *d,bool rescue) {
     g.last_heartbeat=timer_ticks();
     return true;
 }
-static void begin_native(const BootInfo *boot,bool vertical,u32 fault_prefix,u32 rescue_prefix) {
+static void begin_native(const BootInfo *boot,bool vertical,u32 fault_prefix,u32 rescue_prefix,bool dp) {
     terminal_writeln("POLARIS NATIVE REBIND V1 / EXPLICIT SUPERVISED EXPERIMENT");
     if (g.attempted) {terminal_writeln("REFUSED: ONE NATIVE ATTEMPT PER BOOT; NO ASSIGNMENT REUSE.");return;}
-    if(fault_prefix>3 || rescue_prefix>3 || (!vertical && (fault_prefix || rescue_prefix)) || (fault_prefix && rescue_prefix))return;
+    if((vertical && dp) || fault_prefix>(dp?5U:3U) || rescue_prefix>(dp?5U:3U) || (!(vertical || dp) && (fault_prefix || rescue_prefix)) || (fault_prefix && rescue_prefix))return;
     PolarisReadReport report;FramebufferInfo info;
     const PolarisHardwareProfile *profile=polaris_profile_qualified();
     const u32 local=POLARIS_READ_BLOCK_TARGET|POLARIS_READ_BLOCK_BAR_PLAN|POLARIS_READ_BLOCK_POWER|
         POLARIS_READ_BLOCK_CPU|POLARIS_READ_BLOCK_UART|POLARIS_READ_BLOCK_SCANOUT;
     if (!boot || !polaris_read_profile_inspect(boot,&report) || (report.blockers&local) ||
-        !serial_available() || !timer_initialized() || !scheduler_preemption_enabled() ||
+        !serial_available() || !timer_initialized() || (dp && (!timer_frequency() || timer_frequency()>POLARIS_DP_MAX_TIMER_HZ)) || !scheduler_preemption_enabled() ||
         !device_mmio_interrupts_enabled() || display_direct_state()!=DISPLAY_LEASE_KERNEL ||
         !framebuffer_firmware_valid() || !framebuffer_writers_idle() || !framebuffer_info(&info) ||
         !polaris_display_runtime_init(profile,&info,&g.runtime)) {
@@ -284,24 +347,31 @@ static void begin_native(const BootInfo *boot,bool vertical,u32 fault_prefix,u32
         selected=pci_device(i);
     }
     if (!selected) return;
-    g.attempted=true;g.boot=boot;g.original_render=terminal_render_enabled();g.vtotal=vertical;g.vtotal_fault_prefix=fault_prefix;g.rescue_fault_prefix=rescue_prefix;
+    g.attempted=true;g.boot=boot;g.original_render=terminal_render_enabled();g.vtotal=vertical;g.dp=dp;g.vtotal_fault_prefix=fault_prefix;g.rescue_fault_prefix=rescue_prefix;
     if(g.vtotal){terminal_write("POLARIS VERTICAL TIMING V1; PRIMARY FAULT PREFIX=");terminal_write_u64(fault_prefix);terminal_writeln("; FIXED ZERO RESTORATION BASELINE.");}
-    if(g.rescue_fault_prefix){terminal_write("RESCUE VERTICAL FAULT ARMED AFTER STORE ACK=");terminal_write_u64(g.rescue_fault_prefix);terminal_writeln("; FAILED RESCUE MUST REMAIN HEADLESS; NO REPLAY.");}
+    if(g.rescue_fault_prefix){terminal_write("RESCUE RESTORATION FAULT ARMED AFTER STORE ACK=");terminal_write_u64(g.rescue_fault_prefix);terminal_writeln("; FAILED RESCUE MUST REMAIN HEADLESS; NO REPLAY.");}
     terminal_writeln("PROFILE: OPERATIONAL GPU / UNCHANGED INHERITED DP TIMING; NO HOTPLUG/POWER/RESET.");
     terminal_writeln("RECOVERY SCOPE: SOFTWARE OWNER FAILURE; NO NEW IRQ/DMA; NO GPU-HANG GUARANTEE.");
     DisplayProbeInfo inventory;
     if (!display_probe_read(selected,&inventory) || polaris_profile_detect(selected,&inventory)!=g.runtime.profile || !display_probe_firmware_bar(boot,selected,&inventory,0,&g.runtime.aperture)) goto fail;
-    ProgramBorrowedMappingSpec mapping;
+    ProgramBorrowedMappingSpec mapping={0};
     mapping.physical_base=g.runtime.framebuffer.physical_base;mapping.size=g.runtime.framebuffer.size;mapping.virtual_base=POLARIS_NATIVE_FB_VA;mapping.flags=VM_UNCACHED;
+    mapping.backing=framebuffer_storage();if(!mapping.backing)goto fail;
     if (!polaris_driver_reserve_profile(&g.primary,1,g.runtime.profile,&mapping) || !polaris_driver_reserve_profile(&g.rescue,2,g.runtime.profile,&mapping)) goto fail;
     terminal_writeln("PRIMARY AND SEPARATE RESCUE ELF/FONT/IPC/RO FRAMEBUFFER RESOURCES RESERVED.");
+    terminal_write("CHECKED CPU LAYOUT ACKED BY BOTH RING3 DRIVERS: ");
+    terminal_write_u64(g.runtime.surface.layout.width);terminal_putchar('x');terminal_write_u64(g.runtime.surface.layout.height);
+    terminal_write(" STRIDE=");terminal_write_u64(g.runtime.surface.layout.stride_pixels);
+    terminal_write(" FORMAT=");terminal_write_u64(g.runtime.surface.layout.pixel_format);
+    terminal_write(" BACKING=");terminal_write_hex(g.runtime.surface.layout.backing_bytes);
+    terminal_write(" REQUIRED=");terminal_write_hex(g.runtime.surface.layout.required_bytes);terminal_putchar('\n');
     if (!graphics_supervisor_begin(&g.policy)) goto fail;
     terminal_writeln("RING3 GRAPHICS POLICY SESSION ADMITTED; DEVICE AUTHORITY REMAINS KERNEL ENFORCED.");
     if (!pci_assignment_create(&g.assignment,selected) || !pci_assignment_claim_supervised(&g.assignment,&g.cap) ||
         !polaris_mmio_prepare_supervised(&g.binding,boot,&g.assignment,g.cap) ||
         !polaris_mmio_prepare_location(&g.binding,boot,process_kernel(),polaris_mmio_binding_identity(&g.binding)) ||
         !polaris_mmio_hold_acquire(&g.hold,&g.binding,polaris_mmio_binding_identity(&g.binding),process_kernel(),&g.hold_id)) goto fail;
-    if(g.vtotal){
+    if(g.vtotal || g.dp){
         /* Optional location slot4 plus DIG slots5..7: same registered binding. */
         if(!polaris_mmio_hold_release(&g.hold,g.hold_id))goto fail;g.hold_id=0;
         if(!polaris_mmio_prepare_links(&g.binding,boot,process_kernel(),polaris_mmio_binding_identity(&g.binding)) ||
@@ -310,11 +380,14 @@ static void begin_native(const BootInfo *boot,bool vertical,u32 fault_prefix,u32
     terminal_set_render_enabled(false);
     PolarisPlaneWitness witness;PolarisProgramPlan plan;
     if (!observe(&witness) || !polaris_driver_plan(&g.primary,1,&witness,&plan)) goto fail;
-    if (!managed_service_idle(&g.rescue.service) || !display_retire_firmware_scanout()) goto fail;
-    g.mutated=true;terminal_writeln(g.vtotal ?
+    if (!managed_service_idle(&g.rescue.service) || !scanout_binding_admitted(&g.storage,false) ||
+        !display_retire_firmware_scanout()) goto fail;
+    g.mutated=true;terminal_writeln(g.dp ?
+        "GOP PERMANENTLY RETIRED BEFORE RW MMIO; TWO PLANE AND FIVE DP WRITES MAXIMUM PER ROUND." : g.vtotal ?
         "GOP PERMANENTLY RETIRED BEFORE RW MMIO; TWO ADDRESS AND THREE VERTICAL WRITES MAXIMUM." :
         "GOP PERMANENTLY RETIRED BEFORE RW MMIO; TWO FIXED ADDRESS WRITES ONLY.");
-    if (!g.runtime.surface_observed || !polaris_mmio_enable_rebind(&g.hold,g.hold_id) || !execute(&g.primary,&plan)) goto fail;
+    if (!g.runtime.surface_observed || !scanout_binding_admitted(&g.storage,false) ||
+        !polaris_mmio_enable_rebind(&g.hold,g.hold_id) || !execute(&g.primary,&plan)) goto fail;
     g.stage=1;
     u64 action;
     if (!graphics_supervisor_request(&g.policy,GRAPHICS_POLICY_PRIMARY,0,&action) ||
@@ -326,17 +399,27 @@ static void begin_native(const BootInfo *boot,bool vertical,u32 fault_prefix,u32
         }
         terminal_writeln("VERTICAL OVERRIDE REGISTER READBACK AND TWO-FRAME PROGRESS VERIFIED; EFFECTIVE RATE UNMEASURED.");
     }
+    if(g.dp){
+        if(!g.rescue_state.dp_ready || !polaris_mmio_enable_dp(&g.hold,g.hold_id,g.rescue_state.snapshot))goto fail;
+        if(!execute_dp(&g.primary,g.vtotal_fault_prefix)){
+            terminal_writeln("PRIMARY DP OPERATION INCOMPLETE; REQUESTING FRESH RESCUE FROM RETAINED CONTROLS.");request_rescue(false);return;
+        }
+        terminal_writeln("DP BLANK/UNBLANK READBACK AND TWO-FRAME PROGRESS VERIFIED; INHERITED MODE/LINK RETAINED.");
+    }
     if (!show(&g.primary,false)) {request_rescue(false);return;}
     terminal_writeln("PRIMARY RING3 PATTERN ACTIVE; VERIFY MONITOR. USE polaris-rescue OVER SERIAL.");
     return;
 fail:
     failed();
 }
-void polaris_native_begin(const BootInfo *boot){begin_native(boot,false,0,0);}
-void polaris_native_begin_vtotal(const BootInfo *boot,u32 prefix){begin_native(boot,true,prefix,0);}
+void polaris_native_begin(const BootInfo *boot){begin_native(boot,false,0,0,false);}
+void polaris_native_begin_vtotal(const BootInfo *boot,u32 prefix){begin_native(boot,true,prefix,0,false);}
 void polaris_native_begin_rescue_fault(const BootInfo *boot,u32 prefix){
     if(!prefix || prefix>3)return;
-    begin_native(boot,true,0,prefix);
+    begin_native(boot,true,0,prefix,false);
+}
+void polaris_native_begin_dp(const BootInfo *boot,u32 primary_prefix,u32 rescue_prefix){
+    begin_native(boot,false,primary_prefix,rescue_prefix,true);
 }
 static bool presenter_released(void) {
     return graphical_session_drained() && display_direct_state()==DISPLAY_LEASE_KERNEL &&
@@ -351,7 +434,8 @@ static bool recovery_context_valid(void) {
         managed_service_process_id(&g.rescue.service)==g.rescue.process_id;
 }
 static void resume_recovery(void) {
-    if (!g.recovery_pending || !presenter_released() || !recovery_context_valid()) {failed();return;}
+    if (!g.recovery_pending || !presenter_released() || !recovery_context_valid() ||
+        !scanout_binding_admitted(&g.storage,true)) {failed();return;}
     /* Consume before arming; never retry an ambiguous register conversation. */
     g.recovery_pending=false;
     if (!polaris_mmio_arm_recovery(&g.hold,g.hold_id)) {failed();return;}
@@ -359,6 +443,10 @@ static void resume_recovery(void) {
     if(g.vtotal){
         if(!g.rescue_state.vertical_ready || !execute_vtotal(&g.rescue,0)){failed();return;}
         terminal_writeln("FRESH RING3 RESCUE RESTORED ZERO VERTICAL OVERRIDE; ORIGINAL BASE TOTAL RETAINED.");
+    }
+    if(g.dp){
+        if(!g.rescue_state.dp_ready || !execute_dp(&g.rescue,g.rescue_fault_prefix)){failed();return;}
+        terminal_writeln("FRESH RING3 RESCUE REESTABLISHED DP BLANK/UNBLANK; ORIGINAL MODE/LINK RETAINED.");
     }
     PolarisPlaneWitness witness;PolarisProgramPlan plan;
     if (!observe(&witness) || !polaris_driver_plan(&g.rescue,2,&witness,&plan) ||
@@ -387,7 +475,7 @@ static void recover_native(bool induce) {
  * private control endpoints. Normal composition uses a separate service. */
 static bool park_presenter(void) {
     PolarisDriver *d=g.stage==1 ? &g.primary : &g.rescue;
-    if ((g.stage!=1 && g.stage!=2) || g.presenter_parked || g.writer!=d ||
+    if ((g.stage!=1 && g.stage!=2) || !scanout_binding_admitted(&g.storage,g.stage==2) || g.presenter_parked || g.writer!=d ||
         !framebuffer_output_matches(g.output_id) || !graphical_session_drained() ||
         display_direct_state()!=DISPLAY_LEASE_USER ||
         display_direct_owner_process_id()!=d->process_id ||
@@ -416,6 +504,7 @@ bool polaris_native_launch(const BootInfo *boot) {
 }
 bool polaris_native_restart(void) {
     if (g.stage!=1 || g.restart_attempted || !g.presenter_parked || g.writer ||
+        !scanout_binding_admitted(&g.storage,false) ||
         !presenter_released() || !framebuffer_output_matches(g.output_id) ||
         !recovery_context_valid() || !polaris_mmio_binding_valid(&g.binding) ||
         managed_service_process_id(&g.primary.service)!=g.primary.process_id ||
@@ -430,8 +519,9 @@ bool polaris_native_restart(void) {
      * The kernel-owned device binding,scanout allocation and rescue stay retained. */
     if (!polaris_driver_stop(&g.primary) || !presenter_released() ||
         !framebuffer_output_matches(output) || !recovery_context_valid()) goto fail;
-    ProgramBorrowedMappingSpec m;
+    ProgramBorrowedMappingSpec m={0};
     m.physical_base=g.runtime.framebuffer.physical_base;m.size=g.runtime.framebuffer.size;m.virtual_base=POLARIS_NATIVE_FB_VA;m.flags=VM_UNCACHED;
+    m.backing=framebuffer_storage();if(!m.backing)goto fail;
     if (!polaris_driver_reserve_profile(&g.primary,1,g.runtime.profile,&m) || g.primary.process_id==old_pid ||
         g.primary.connection.incarnation==old_inc || !polaris_driver_attach_retained(&g.primary,output) ||
         g.challenge>~0ULL-2 || !polaris_driver_ping(&g.primary,++g.challenge) ||
@@ -451,6 +541,7 @@ bool polaris_native_reconnect(u64 old_output) {
     /* Caller supplies a consumed ticket from the old GUI control thread,not a
      * userspace address. Check the exact recovery epoch before any RPC. */
     if (!old_output || g.stage!=2 || g.reconnect_attempted || g.presenter_parked ||
+        !scanout_binding_admitted(&g.storage,true) ||
         g.recovery_output_id!=old_output || g.output_id<=old_output ||
         !framebuffer_output_matches(g.output_id) || !graphical_session_drained() ||
         !framebuffer_writers_idle() || !recovery_context_valid() ||
@@ -492,6 +583,9 @@ void polaris_native_poll(void) {
         return;
     }
     if (g.stage!=1 && g.stage!=2) return;
+    if(!scanout_binding_admitted(&g.storage,g.stage==2)) {
+        terminal_writeln("IMPORTED SCANOUT ASSIGNMENT IDENTITY LOST; FAILING CLOSED.");failed();return;
+    }
     if(!framebuffer_output_matches(g.output_id)) {
         terminal_writeln("NATIVE OUTPUT GENERATION LOST; FAILING CLOSED.");failed();return;
     }
@@ -599,6 +693,17 @@ void polaris_native_status(void) {
     terminal_write(" HEARTBEATS=");terminal_write_u64(g.heartbeats);
     terminal_write(" DIAGNOSTIC MASK=");terminal_write_hex(g.diagnostic_mask);terminal_putchar('\n');
     terminal_writeln("ONCE-PER-BOOT GPU BUDGET; STATUS PERFORMS NO GPU IO.");
+    terminal_write("STORAGE BINDING VALID=");terminal_write(scanout_binding_valid(&g.storage)?"YES":"NO");
+    terminal_write(" CLOSED=");terminal_write(g.storage.closed?"YES":"NO");
+    terminal_write(" ASSIGNMENT=");terminal_write_u64(g.storage.assignment_id);
+    terminal_write(" ARENA=");terminal_write_u64(g.storage.arena_id);
+    terminal_write(" BLOCK=");terminal_write_u64(g.storage.block);terminal_putchar('\n');
+    terminal_write("STORAGE CPU=");terminal_write_hex(g.storage.translation.cpu_base);
+    terminal_write(" GPU=");terminal_write_hex(g.storage.translation.gpu_base);
+    terminal_write(" BYTES=");terminal_write_hex(g.storage.translation.bytes);
+    terminal_write(" ASSIGNMENT CHILDREN=");terminal_write_u64(pci_assignment_child_count(&g.assignment));
+    terminal_writeln("; RETAINED IMPORT; NO DEVICE COMPLETION/FREE/REUSE.");
+    terminal_write("DP MODE=");terminal_write(g.dp?"YES":"NO");terminal_write(" RETAINED DP BASELINE=");terminal_writeln(g.rescue_state.dp_ready?"YES":"NO");
     terminal_write("VERTICAL MODE=");terminal_write(g.vtotal?"YES":"NO");terminal_write(" RETAINED ZERO BASELINE=");terminal_writeln(g.rescue_state.vertical_ready?"YES":"NO");
     terminal_write("RESCUE VERTICAL FAULT PREFIX=");terminal_write_u64(g.rescue_fault_prefix);terminal_putchar('\n');
     terminal_write("PRIMARY CPU RESTART ATTEMPTED=");terminal_writeln(g.restart_attempted ? "YES" : "NO");
@@ -612,6 +717,7 @@ void polaris_native_finish(void) {
     if (!release_writer(g.stage==1 ? &g.primary : &g.rescue) ||
         !polaris_driver_stop(&g.primary) || !polaris_driver_stop(&g.rescue) ||
         !quarantine() || !stop_io() || !drop_cap() || !policy_close()) {failed();return;}
+    (void)scanout_binding_close(&g.storage);
     g.stage=3;g.presenter_parked=false;terminal_set_render_enabled(true);
     terminal_writeln("VALIDATED NATIVE/RESCUE CONSOLE RECLAIMED; ORIGINAL GOP REMAINS RETIRED.");
     terminal_writeln("GPU PARENT QUARANTINED; NO DMA/IRQ/RESET OR NEW MODE CLAIM.");
@@ -621,6 +727,7 @@ bool polaris_native_power_prepare(void) {
     if (!graphical_session_drained()) return false;
     g.recovery_pending=false;g.presenter_parked=false;
     g.stage=3; /* Power transition never initiates another GPU operation. */
+    if(g.storage.self)(void)scanout_binding_close(&g.storage);
     if (g.writer && !release_writer(g.writer)) return false;
     if (!polaris_driver_stop(&g.primary) || !polaris_driver_stop(&g.rescue) ||
         !quarantine() || !stop_io() || !drop_cap()) return false;
@@ -631,6 +738,7 @@ bool polaris_native_power_prepare(void) {
     return true;
 }
 #else
+void polaris_native_begin_dp(const BootInfo *b,u32 p,u32 r){(void)b;(void)p;(void)r;terminal_writeln("POLARIS NATIVE WRITES DISABLED IN THIS BUILD.");}
 bool polaris_native_restart(void){return false;}
 bool polaris_native_launch(const BootInfo *boot){(void)boot;return false;}
 bool polaris_native_reconnect(u64 old_output){(void)old_output;return false;}

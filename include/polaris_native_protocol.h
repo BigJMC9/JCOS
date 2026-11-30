@@ -1,7 +1,7 @@
 #ifndef JCOS_POLARIS_NATIVE_PROTOCOL_H
 #define JCOS_POLARIS_NATIVE_PROTOCOL_H
 #include "polaris_plane_protocol.h"
-#define POLARIS_NATIVE_VERSION 5ULL
+#define POLARIS_NATIVE_VERSION 6ULL
 #define POLARIS_NATIVE_HEADER(op) ((POLARIS_NATIVE_VERSION<<32)|(op))
 #define POLARIS_NATIVE_PING 1ULL
 #define POLARIS_NATIVE_CONFIG 2ULL
@@ -23,6 +23,13 @@
  * Shares the one vertical attempt and fixed restoration sequence. Never publishes
  * completion; kernel refuses all further IO after the selected store ACK. */
 #define POLARIS_NATIVE_RESCUE_VTOTAL_FAULT 13ULL
+/* Additive private entry: role,fault-after-store0..5,reserved0.
+ * Fresh rescue has its own attempt;never accepts a caller restoration image. */
+#define POLARIS_NATIVE_DP 14ULL
+/* One immutable CPU layout per process,before any vendor operation.
+ * words1=width|(height<<32),2=stridePixels|(format<<32),3=backingBytes.
+ * Reply words2=LAYOUT,3=checked requiredBytes;no address or new GPU authority. */
+#define POLARIS_NATIVE_LAYOUT 15ULL
 #define POLARIS_NATIVE_REPLY 0x504E4154ULL
 #define POLARIS_NATIVE_ROLE_PRIMARY 1U
 #define POLARIS_NATIVE_ROLE_RESCUE 2U

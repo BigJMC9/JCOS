@@ -8,7 +8,7 @@
 #include "lib.h"
 typedef struct {PolarisDriver *driver;u64 started;u32 frequency;} Conversation;
 static bool current(const Conversation *c) {
-    return c->frequency && timer_initialized() && timer_frequency()==c->frequency &&
+    return c->driver->layout_ready && c->frequency && timer_initialized() && timer_frequency()==c->frequency &&
         timer_ticks()-c->started<(u64)c->frequency*2 &&
         managed_service_connection_current(&c->driver->service,&c->driver->connection) &&
         managed_service_process_id(&c->driver->service)==c->driver->process_id;
@@ -33,7 +33,7 @@ bool polaris_driver_program(PolarisDriver *d,PolarisProgramPlan *p,
     const PolarisProgramIo *io,PolarisProgramResult *out) {
     if(!out)return false;
     k_memset(out,0,sizeof(*out));
-    if(!d || !p || d->program_attempted || p->incarnation!=d->connection.incarnation ||
+    if(!d || !d->layout_ready || !p || d->program_attempted || p->incarnation!=d->connection.incarnation ||
        !p->observation_id || !d->process_id || !timer_initialized() || !timer_frequency() ||
        !device_mmio_interrupts_enabled() || !scheduler_preemption_enabled())return false;
     d->program_attempted=true;
@@ -70,7 +70,7 @@ static bool vtotal_round(PolarisDriver *d,const PolarisVtotalIo *io,u32 fault,
     bool rescue_fault,PolarisVtotalResult *out) {
     if (!out) return false;
     k_memset(out,0,sizeof(*out));
-    if (!d || !io || d->retained_only || d->vtotal_attempted ||
+    if (!d || !d->layout_ready || !io || d->retained_only || d->vtotal_attempted || d->dp_attempted ||
         (d->role!=1 && d->role!=2) ||
         (d->role==1 ? !d->program_attempted : d->program_attempted) ||
         fault>3 || (rescue_fault ? d->role!=2 || !fault : d->role==2 && fault) ||

@@ -9,23 +9,32 @@
 #include "../../user/graphics_policy.h"
 #include "../../kernel/polaris_mmio.h"
 #include "../../kernel/polaris_read_profile.h"
+#include "../../kernel/scanout_binding.h"
 #include "../../kernel/display.h"
 #include "../../kernel/framebuffer.h"
 #include "../../kernel/device_mmio.h"
 #include "../../user/drivers/amd_polaris_plane.h"
 #include "../../user/drivers/amd_polaris_vertical.h"
 #include "../../user/drivers/amd_polaris_vtotal.h"
+#include "../../user/drivers/amd_polaris_dp.h"
+#include "../../kernel/tests/polaris_dp_ram.h"
 #include "../../kernel/tests/polaris_vtotal_actual_fixture.h"
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"native controller case%d line%d %s\n",fault,__LINE__,#x);exit(1);}}while(0)
 static int fault;
 static bool vt_observing,vt_enabled,rescue_cleanup_refused;
 static unsigned rescue_diag_calls;
 static u32 vt_values[86],vt_regs[3],vt_timing_reads,vt_control_reads,vt_writes[3];
-static unsigned vt_case(void){return fault>=165?(unsigned)(fault-165):~0U;}
+static unsigned vt_case(void){return fault>=165&&fault<=201?(unsigned)(fault-165):~0U;}
 
+static u64 dp_clear_tick;
+static PolarisDpRam dp_ram;static bool dp_enabled;static u32 dp_writes[3];
+static unsigned dp_case(void){return fault>=202?(unsigned)fault-202:~0U;}
 static PciDevice device={.vendor_id=0x1002,.device_id=0x67DF,.revision=0xEF};
+static PciAssignment *storage_assignment;
 static Process supervisor;
 static FramebufferInfo info;
+static ScanoutMemoryBacking backing;
+ScanoutMemoryBacking *framebuffer_storage(void){return &backing;}
 static DisplayLeaseState lease=DISPLAY_LEASE_KERNEL;
 static bool retired,render=true,binding,held,enabled,armed,reserved[3],drawing[3],output_valid,quarantined;
 static unsigned writes[2],creates,loads,frame_counter=100,pings[3],diagnostics[3],progress_calls;
@@ -85,11 +94,11 @@ bool timer_initialized(void){return true;}
 u32 timer_frequency(void){return clock_changed ? 1001 : 1000;}
 u64 timer_ticks(void){return ++ticks;}
 bool device_mmio_interrupts_enabled(void){return !irq_lost;}
-void terminal_write(const char *s){(void)s;}
-void terminal_writeln(const char *s){(void)s;}
-void terminal_write_u64(u64 n){(void)n;}
-void terminal_write_hex(u64 n){(void)n;}
-void terminal_putchar(char c){(void)c;}
+void terminal_write(const char *s){if(getenv("JAOS_TEST_TRACE"))fputs(s,stderr);}
+void terminal_writeln(const char *s){if(getenv("JAOS_TEST_TRACE"))fprintf(stderr,"%s\n",s);}
+void terminal_write_u64(u64 n){if(getenv("JAOS_TEST_TRACE"))fprintf(stderr,"%llu",(unsigned long long)n);}
+void terminal_write_hex(u64 n){if(getenv("JAOS_TEST_TRACE"))fprintf(stderr,"0x%llx",(unsigned long long)n);}
+void terminal_putchar(char c){if(getenv("JAOS_TEST_TRACE"))fputc(c,stderr);}
 void terminal_set_render_enabled(bool b){render=b;}
 bool terminal_render_enabled(void){return render&&(!retired||output_valid);}
 bool framebuffer_firmware_valid(void){return !retired;}
@@ -108,7 +117,7 @@ DisplayLeaseState display_direct_state(void){return lease;}
 bool display_retire_firmware_scanout(void){CHECK(reserved[1]&&reserved[2]&&lease==DISPLAY_LEASE_KERNEL);retired=true;return fault!=12;}
 bool display_direct_prepare_native(u64 id,u64 va,ProgramBorrowedMappingSpec *m,FramebufferInfo *i,u64 *fb){
  CHECK(output_valid && id==output && lease==DISPLAY_LEASE_KERNEL);
- *i=info;m->physical_base=info.physical_base;m->size=0x300000;m->virtual_base=va;m->flags=VM_WRITE|VM_UNCACHED;*fb=va;
+ *i=info;m->physical_base=info.physical_base;m->size=0x300000;m->virtual_base=va;m->flags=VM_WRITE|VM_UNCACHED;m->backing=&backing;*fb=va;
  lease=DISPLAY_LEASE_HANDOFF;return true;
 }
 bool display_direct_commit(Process *p){CHECK(lease==DISPLAY_LEASE_HANDOFF);writer=p->id;lease=DISPLAY_LEASE_USER;return true;}
@@ -122,9 +131,16 @@ bool display_probe_read(const PciDevice *d,DisplayProbeInfo *i){(void)d;memset(i
 bool display_probe_firmware_bar(const BootInfo *b,const PciDevice *d,const DisplayProbeInfo *i,u32 index,BootDisplayBar *bar){
  (void)b;(void)d;(void)i;if(index)return false;memset(bar,0,sizeof(*bar));bar->base=0x50000000;bar->size=0x10000000;bar->flags=15;return true;
 }
-bool pci_assignment_create(PciAssignment *a,const PciDevice *d){(void)d;++creates;if(fault==5)return false;memset(a,0,sizeof(*a));a->initialized=true;a->resource.id=101;return true;}
+bool pci_assignment_create(PciAssignment *a,const PciDevice *d){++creates;if(fault==5)return false;memset(a,0,sizeof(*a));a->device=*d;a->initialized=true;a->resource.id=101;storage_assignment=a;return true;}
 bool pci_assignment_claim_supervised(PciAssignment *a,CapabilityHandle *cap){if(fault==6)return false;a->owner_process_id=1;a->state=PCI_ASSIGNMENT_ASSIGNED;a->bus_master_exposed=true;*cap=3;return true;}
 bool pci_assignment_valid(const PciAssignment *a){return a->initialized;}
+PciAssignmentState pci_assignment_state(const PciAssignment *a){return a->state;}
+const PciDevice *pci_assignment_device(const PciAssignment *a){return &a->device;}
+const PciDevice *pci_assignment_enumerated_device(const PciAssignment *a){(void)a;return &device;}
+DeviceResource *pci_assignment_resource(PciAssignment *a){return &a->resource;}
+u32 pci_assignment_child_count(const PciAssignment *a){return a->child_resource_count;}
+bool pci_assignment_authorized(PciAssignment *a,Process *p,CapabilityHandle cap){return a&&a->initialized&&a->state==PCI_ASSIGNMENT_ASSIGNED&&p==&supervisor&&a->owner_process_id==p->id&&cap==3;}
+bool pci_assignment_child_acquire(PciAssignment *a,Process *p,CapabilityHandle cap){if(fault==219 || !pci_assignment_authorized(a,p,cap))return false;++a->child_resource_count;return true;}
 u64 pci_assignment_owner_process_id(const PciAssignment *a){return a->owner_process_id;}
 bool pci_assignment_destroy(PciAssignment *a){CHECK(!a->owner_process_id);a->initialized=false;return true;}
 CapabilityTable *process_capabilities(Process *p){(void)p;return &supervisor.capabilities;}
@@ -176,6 +192,36 @@ bool polaris_mmio_read_vertical_held(PolarisMmioHold *h,u64 id,Process *o,u32 fi
 bool polaris_vertical_decode_copy(const u32 *v,u64 *out){
  CHECK(vt_observing&&held&&!retired);vt_observing=false;(void)polaris_vertical_plan(v,86,out);if(vt_case()==5)out[17]^=1;return true;
 }
+bool polaris_mmio_read_stream_held(PolarisMmioHold *h,u64 id,Process *o,u32 f,u32 *v){
+ (void)h;CHECK(held&&!retired&&id==23&&o==&supervisor&&f<5);++loads;
+ const u32 original[5]={0x10201,0,0x1000000,0,2};*v=original[f];if(dp_case()==11&&f==0)*v^=1;return true;
+}
+bool polaris_mmio_enable_dp(PolarisMmioHold *h,u64 id,const u32 *v){
+ (void)h;CHECK(held&&retired&&enabled&&id==23&&writes[0]==2&&!armed&&jcos_polaris_dp_snapshot_admitted(v,96));
+ if(dp_case()==12)return false;dp_enabled=true;polaris_dp_ram_init(&dp_ram);dp_ram.keepout=true;return true;
+}
+bool polaris_mmio_dp_read(PolarisMmioHold *h,u64 id,u32 f,u32 *out){
+ (void)h;CHECK(held&&retired&&dp_enabled&&id==23&&f<7);++loads;
+ bool ok=polaris_dp_ram_read(&dp_ram,f,out);if(dp_case()==13&&!armed&&f==0)*out=~0U;return ok;
+}
+bool polaris_mmio_dp_write(PolarisMmioHold *h,u64 id,u32 f,u32 v){
+ (void)h;CHECK(held&&retired&&dp_enabled&&id==23&&lease==DISPLAY_LEASE_KERNEL);
+ if(f==1&&!v)dp_clear_tick=ticks;
+ if(f==0&&(v&1)){CHECK(ticks>=dp_clear_tick+3);dp_ram.primed=true;}
+ ++dp_writes[armed?2:1];bool ok=polaris_dp_ram_write(&dp_ram,f,v);
+ if(dp_case()==14&&armed)return false;return ok;
+}
+typedef struct {PolarisDpGate gate;const PolarisDpIo *io;u32 sequence,prefix,writes;} DpConversation;
+static int dp_exchange(void *context,JcosU32 op,JcosU32 f,JcosU32 payload,JcosU32 *out){
+ DpConversation *c=context;bool ok=polaris_dp_gate_step(&c->gate,c->io,POLARIS_DP_TAG(++c->sequence,op,f),payload,out);
+ if(ok&&op==POLARIS_DP_WRITE&&++c->writes==c->prefix)return 0;return ok;
+}
+bool polaris_driver_dp(PolarisDriver *d,const PolarisDpIo *io,u32 prefix,PolarisDpResult *out){
+ CHECK(!d->dp_attempted&&!d->vtotal_attempted&&reserved[d->role]&&!drawing[1]&&!drawing[2]&&lease==DISPLAY_LEASE_KERNEL);
+ d->dp_attempted=true;DpConversation c;memset(&c,0,sizeof(c));c.io=io;c.prefix=prefix;CHECK(polaris_dp_gate_init(&c.gate,polaris_profile_qualified(),d->role==2));
+ PolarisUserDpIo u={&c,dp_exchange};u32 delta;bool ok=polaris_user_dp(&u,d->role==2,&delta)!=0;*out=c.gate.result;
+ if(!ok)d->service.state=MANAGED_SERVICE_FAILED;return ok;
+}
 bool polaris_mmio_enable_vtotal(PolarisMmioHold *h,u64 id,const u32 *v){
  (void)h;CHECK(held&&retired&&enabled&&id==23&&writes[0]==2&&!armed&&jcos_polaris_vtotal_snapshot_admitted(v,86));
  if(vt_case()==7)return false;vt_enabled=true;return true;
@@ -217,6 +263,7 @@ bool polaris_driver_rescue_vtotal_fault(PolarisDriver *d,const PolarisVtotalIo *
 bool polaris_mmio_rebind_write(PolarisMmioHold *h,u64 id,PolarisDisplayRegister f,u32 v){
  (void)h;CHECK(retired&&enabled&&held&&id==23&&lease==DISPLAY_LEASE_KERNEL&&writes[armed]<2);
  CHECK(f==(writes[armed] ? POLARIS_REG_PRIMARY_LOW : POLARIS_REG_PRIMARY_HIGH));
+ if(dp_enabled&&armed)CHECK(dp_writes[2]==5);
  if(vt_enabled&&armed)CHECK(vt_writes[2]==3&&!vt_regs[0]&&!vt_regs[1]&&!vt_regs[2]);
  CHECK(v==(writes[armed] ? 0U : 0xF4U));++writes[armed];
  return (unsigned)fault!=(armed ? 26+writes[1] : 13+writes[0]);
@@ -557,10 +604,73 @@ static void rescue_fault_case(const BootInfo *boot){
  CHECK(old==loads+vt_writes[1]+vt_writes[2]+writes[0]+writes[1]);
  puts("PASS: rescue prefix diagnostic,manual/watchdog/GUI-drain/retained-cleanup failure;headless zero publication,quarantine,one attempt,no GPU replay/plane/power IO;RAM only.");
 }
+static void dp_case_run(const BootInfo *boot){
+ unsigned n=dp_case(),p=n>=1&&n<=5?n:0,r=n>=6&&n<=10?n-5:0;
+ if(n==15){polaris_native_begin_dp(boot,6,0);polaris_native_begin_dp(boot,1,1);polaris_native_begin_dp(0,0,0);CHECK(!creates&&!loads);return;}
+ polaris_native_begin_dp(boot,p,r);
+ if(n==11){CHECK(!retired&&!writes[0]&&!dp_writes[1]);}
+ else if(n==12){CHECK(retired&&writes[0]==2&&!dp_writes[1]&&!drawing[1]);}
+ else {
+  if(p||n==13)CHECK(!reserved[1]&&drawing[2]&&dp_writes[2]==5);
+  else {CHECK(drawing[1]&&dp_writes[1]==5);polaris_native_rescue();
+   if(r||n==14)CHECK(!drawing[2]&&!writes[1]&&dp_writes[2]==(r?r:1));
+   else CHECK(drawing[2]&&dp_writes[2]==5&&writes[1]==2);}
+  if(p)CHECK(dp_writes[1]==p);
+ }
+ unsigned before=loads+dp_writes[1]+dp_writes[2]+writes[0]+writes[1];
+ polaris_native_begin_dp(boot,0,0);polaris_native_finish();CHECK(polaris_native_power_prepare());
+ CHECK(before==loads+dp_writes[1]+dp_writes[2]+writes[0]+writes[1]&&!held&&!binding&&!reserved[1]&&!reserved[2]&&!dp_ram.violation);
+ puts("PASS: production DP controller;preflight,retirement,RW admission,all5 primary/rescue prefixes,readback/store failure,headless containment,restore before plane,no rearm,power cleanup;RAM only.");
+}
+static void storage_case(const BootInfo *boot){
+ if(fault==218)backing.physical_base+=4096;
+ polaris_native_begin(boot);
+ if(fault==218 || fault==219){
+  CHECK(!retired && !writes[0] && !reserved[1] && !reserved[2]);
+  CHECK(storage_assignment && !storage_assignment->child_resource_count);
+  puts("PASS: imported backing/assignment child refusal before retirement or GPU stores.");return;
+ }
+ CHECK(drawing[1] && writes[0]==2 && storage_assignment->child_resource_count==1);
+ unsigned io=loads+writes[0]+writes[1];
+ if(fault==220)++storage_assignment->resource.id;
+ if(fault==221)++storage_assignment->owner_process_id;
+ if(fault==222)++device.revision;
+ if(fault==223)++backing.block;
+ if(fault==224)backing.physical_base+=4096;
+ if(fault==225)storage_assignment->state=PCI_ASSIGNMENT_AVAILABLE;
+ if(fault>=220 && fault<=225){
+  polaris_native_poll();CHECK(!drawing[1] && !drawing[2] && !output_valid);
+  CHECK(loads+writes[0]+writes[1]==io && !writes[1]);
+ }
+ if(fault==226){
+  polaris_native_present();CHECK(lease==DISPLAY_LEASE_KERNEL && !drawing[1]);++storage_assignment->resource.id;
+  CHECK(!polaris_native_restart() && !restart_requests && reserve_count[1]==1);
+  polaris_native_poll();CHECK(!drawing[1] && loads+writes[0]+writes[1]==io);
+ }
+ if(fault==227){
+  ++storage_assignment->resource.id;polaris_native_rescue();
+  CHECK(!drawing[1] && !drawing[2] && !writes[1] && loads+writes[0]+writes[1]==io);
+ }
+ if(fault==228){
+  polaris_native_rescue();CHECK(drawing[2]);io=loads+writes[0]+writes[1];
+  ++storage_assignment->resource.id;polaris_native_poll();
+  CHECK(!drawing[2] && !output_valid && loads+writes[0]+writes[1]==io);
+ }
+ if(fault==229){
+  CHECK(polaris_native_power_prepare());CHECK(cap_revokes==1 && storage_assignment->child_resource_count==1);
+  CHECK(storage_assignment->state==PCI_ASSIGNMENT_QUARANTINED && loads+writes[0]+writes[1]==io);
+  polaris_native_rescue();polaris_native_begin(boot);CHECK(loads+writes[0]+writes[1]==io);
+ }
+ CHECK(storage_assignment->child_resource_count==1);
+ puts("PASS: native controller rejects stale storage identity before GPU/restart/rescue; CPU cleanup retains assignment child; no rearm.");
+}
 int main(int argc,char **argv){
  fault=argc>1 ? atoi(argv[1]) : 0;supervisor.id=1;supervisor.kernel=true;supervisor.initialized=true;
  memset(&info,0,sizeof(info));info.physical_base=0x50000000;info.size=0x300000;info.direct_map_safe=true;info.width=info.pixels_per_scanline=1024;info.height=768;info.pixel_format=1;
+ CHECK(scanout_memory_backing_init(&backing,info.physical_base,info.size,true));
  BootInfo boot;memset(&boot,0,sizeof(boot));boot.framebuffer_base=info.physical_base;boot.framebuffer_size=info.size;boot.framebuffer_width=boot.framebuffer_pixels_per_scanline=1024;boot.framebuffer_height=768;boot.framebuffer_pixel_format=1;
+ if(fault>=218){storage_case(&boot);return 0;}
+ if(fault>=202){dp_case_run(&boot);return 0;}
  if(fault>=189){rescue_fault_case(&boot);return 0;}
  if(fault>=165){vtotal_case(&boot);return 0;}
  if(fault>=136){restart_case(&boot);return 0;}

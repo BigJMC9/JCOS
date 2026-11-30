@@ -42,7 +42,7 @@ static u32 dispatch(void *unused,u32 operation,u64 argument) {
     }
     if(operation==ARM) {
         storage=pmm_alloc_pages(768);if(!storage)return 0;
-        ProgramBorrowedMappingSpec m;m.physical_base=storage;m.size=0x300000;
+        ProgramBorrowedMappingSpec m={0};m.physical_base=storage;m.size=0x300000;
         m.virtual_base=POLARIS_NATIVE_FB_VA;m.flags=0;
         if(!polaris_driver_reserve(&primary,1,&m) || !polaris_driver_reserve(&rescue,2,&m) ||
             !graphics_supervisor_begin(&policy) || !decision(GRAPHICS_POLICY_PRIMARY,0,GRAPHICS_POLICY_KEEP))return 0;

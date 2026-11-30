@@ -70,14 +70,16 @@ static PolarisProgramPlan plan(void){
  for(u32 i=0;i<5;++i){u32 v;CHECK(polaris_plane_recipe_step(&o,&p.witness,0,i,&p.tags[i],&v));p.values[i]=v;}return p;
 }
 int main(void){
- for(bad=0;bad<=22;++bad){
-  memset(&d,0,sizeof(d));d.process_id=200;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;
+ for(bad=0;bad<=23;++bad){
+  memset(&d,0,sizeof(d));d.layout_ready=true;d.process_id=200;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;
   ticks=0;index_=sends=receives=replies=reads=writes=frames=0;
   PolarisProgramPlan p=plan();PolarisProgramResult r;
   if(bad==16)d.program_attempted=true;if(bad==17)++p.incarnation;if(bad==18)p.observation_id=0;
   PolarisProgramIo io={0,io_admitted,io_write,io_read,io_wait};
+  if(bad==23)d.layout_ready=false;
   bool ok=polaris_driver_program(&d,&p,&io,&r);
   CHECK(ok==(bad==0)&&writes<=2);
+  if(bad==23)CHECK(!sends&&!receives&&!reads&&!writes);
   if(!bad)CHECK(r.complete&&r.reads==14&&r.write_attempts==2&&r.polls==1&&r.frame_delta==3&&receives==17&&replies==16);
   if(bad>=1&&bad<=6)CHECK(!reads&&!writes);
   if(bad==8)CHECK(writes==1&&r.write_attempts==1&&!r.complete);
@@ -88,6 +90,6 @@ int main(void){
   if(d.program_attempted){unsigned sent=sends,recv=receives;
    CHECK(!polaris_driver_program(&d,&p,&io,&r)&&sent==sends&&recv==receives);}
  }
- puts("PASS: production private broker success plus22 malformed,partial-IO,deadline,identity,completion/readiness and no-replay cases;no hardware.");
+ puts("PASS: production private broker success plus23 malformed,partial-IO,deadline,identity,completion/layout-readiness and no-replay cases;no hardware.");
  return 0;
 }

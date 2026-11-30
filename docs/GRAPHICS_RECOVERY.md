@@ -740,3 +740,193 @@ This confirms behavior preservation on the sole original inherited DP profile.
 Dynamic memory/layout/mode/pipeline support, independent output initialization,
 DP blank/unblank/training, HDMI, GPU reset/isolation and safe device reuse remain
 unimplemented. Other AMD generations remain outside the supported scope.
+
+
+## DP blank/unblank recovery candidate
+
+The explicit original-profile `polaris-dp` path keeps independent kernel-retained
+control observations and a fresh reserved Ring3 rescue. After a primary failure,
+rescue must first disable the stream,observe status0,then reset/start/clear/prime
+and enable before plane rebind. Five primary and five rescue interrupted-store
+prefixes are covered by actual Ring3 RAM tests. The kernel denies further IO
+after the selected diagnostic ACK,even for a forged completion.
+
+A failed rescue publishes no output,retains quarantine and drains CPU owners
+for serial control and controlled reboot. GOP remains retired; live firmware
+services are not reentered. Software/QEMU checks pass; matched-image physical
+DP qualification is pending. This does not establish GPU-hang/reset recovery.
+See [the bounded contract](AMD_POLARIS_DISPLAY.md#bounded-displayport-blankunblank-candidate).
+
+
+## Physical DP candidate refusal and containment
+
+
+Physical v43 DP bring-up stopped after the first stream-disable store. The
+observed word changed from0x10200 to0x100200,including the defined
+DP_VID_STREAM_CHANGE_KEEPOUT bit0x100000. The original gate rejected that word;
+fresh rescue rejected its first sample and performed zero DP stores. No FIFO,
+DIG start,stream-enable or rescue-plane write followed. This is a failed DP
+operation qualification,with successful serial-only containment.
+
+The trace contains166 register loads and3 stores (two prior plane-address
+stores and one DP disable). The second blank sample was physically read but
+rejected before the gate's accepted-read/poll counters advanced. Both attempts
+reported incomplete;there was no replay or output publication. Serial shell
+control,CPU cleanup,power readiness and one operator-confirmed readable
+unassisted controlled reboot passed. Four active sessions/24commands captured
+41020RX/272TX bytes;both passive adapter captures were zero bytes. Initial boot
+and inter-session gaps were not captured;there was no USB byte readback.
+
+The software seal/image is unchanged. The next candidate must model the named
+keepout field and preserve observed stream bits under strict RMW validation;
+this record does not establish that the field is read-only or harmless to clear.
+Physical DP blank/unblank and every interrupted-write case remain unqualified.
+Evidence:`build/rx570-dp-v43/hardware/validation.json`.
+
+
+## Observed stream-word preservation candidate
+
+V44 corrects the named keepout transition found in the first physical DP run.
+It admits only ENABLE,STATUS and CHANGE_KEEPOUT variations around the exact
+stream control base;all other unknown bits still refuse. Stream disable and
+enable now change only ENABLE in the independently observed known word. Both
+the kernel gate and held MMIO boundary enforce that payload;the MMIO witness
+is consumed before a store and invalidated when the fresh recovery round arms.
+The field is neither declared read-only nor independently set or cleared.
+
+The pinned DCE REG_UPDATE path and register helper preserve unmodified fields.
+The updated audit checks ten pinned files and the compiled keepout mask0x100000.
+RAM coverage reproduces0x10200->0x100200 and the exact preserved enable word,
+unknown-bit and forged/stale-word refusals,all five primary/rescue interruption
+prefixes,correct pixels and complete CPU baselines. Host/audit checks and four
+matched-image QEMU boots pass,including normal88/88 and deep88/88/611.
+
+Preflight remains the original exact96-value observation. No targets,registers,
+mode/link/MN/update controls,framebuffer layouts or operation budgets are added.
+The candidate still performs at most five DP stores per round;physical success
+and all interrupted-write qualifications remain pending for this new image.
+V43's failed operation and successful serial containment/reboot are preserved
+separately and are not transferred as a DP operation pass.
+
+Image:`build/rx570-keepout-v44/JA-os.img`
+SHA-256:`869da974577222a7273c1a0639a60c4aba689b7d6a0166124ab15c5ad231ca32`
+Software evidence:`build/rx570-keepout-v44/validation.json`;hardware journals
+remain separate. Independent output initialization/training,GPU allocation,
+new modes/monitors/profiles,HDMI,reset/isolation and safe reuse remain open.
+
+
+## Physical DP blank/unblank and interrupted-write qualification
+
+V44 completed the bounded five-store DP blank/unblank sequence on the original
+1002:67DF rev EF / subsystem 1458:2310 board and Philips DP connection. The
+primary and a fresh Ring3 rescue both passed readback and frame-progress checks;
+the operator confirmed correctly oriented primary and rescue titles and the
+inherited-mode verification line. The observed stream word changed from0x10200
+to0x100200 during blanking. The enable store preserved that word as0x100201;
+subsequent reads returned0x201 and0x10201. This proves the qualified sequence,
+without assigning undocumented access semantics to CHANGE_KEEPOUT.
+
+All five primary interruptions after individual write ACKs recovered through the
+reserved fresh rescue. All five rescue interruptions after individual write ACKs
+left CPU resources drained and the GPU parent quarantined. Kernel-monitor and
+Ring3 shell control remained available over COM7,another native attempt was
+refused without GPU access,and power readiness passed. All eleven controlled
+reboots returned readable JA OS output without boot-menu,reset or power input,
+confirmed separately by the operator.
+
+The physical record contains40 active sessions/160 commands and
+227632 received/1717 sent bytes,all received bytes assigned
+to command spans. The trace contains2395 register loads and124 stores:1802
+preflight loads,238 plane-program reads,355 DP reads,34 plane stores and90 DP
+stores. There were22 DP rounds (12 complete and10 deliberate interruptions),
+31 blank polls,12 DP verification polls,25 waits and17 plane verification polls.
+Every complete DP round retained the observed stream word,passed readback and
+advanced the frame counter. Deliberate interruption rounds stayed incomplete;
+none replayed or published unverified output.
+
+The software seal and image remain unchanged. Host checks,pinned-source audits
+and four final-image QEMU runs passed before physical execution. Actual Ring3
+RAM fault tests also passed on this board before physical GPU writes. Both
+passive boot captures were zero bytes;initial boot/inter-session gaps and USB
+byte readback are excluded. Hardware evidence:
+`build/rx570-keepout-v44/hardware/validation.json`.
+
+This qualification uses the original operational firmware-established link,
+mode and framebuffer backing. GOP remains retired after native write admission;
+no in-place GOP recovery is claimed. Independent output initialization,VRAM
+allocation,new framebuffers/modes,other boards or monitors,HDMI,hardware GPU
+hang/reset recovery,DMA isolation and safe device reuse remain unqualified.
+
+
+## Checked CPU layout and immutable driver admission
+
+The new checked CPU layout descriptor carries dimensions,stride,RGBX/BGRX
+format,backing size and recomputed full-row byte extent. The kernel and each
+Ring3 driver validate it independently through one immutable protocol6 layout
+admission before vendor operations. Failed acknowledgements block readiness in the kernel vendor brokers;
+late changes and retries refuse. The renderer clips text,uses the retained pitch,
+and leaves padding/unused backing untouched. Existing physical profile values,
+MC/HDP correlation,MMIO targets/store order,budgets and rescue policy are unchanged.
+
+Host checks include42 golden renderer cases,17 production command-loop cases per
+role,both kernel consumers with six corrupt/failed layout ACKs each,and218
+native controller regressions. Actual Ring3 QEMU tests check layout ACKs,immutable
+geometry,correct original-profile pixels,RO failures and full CPU baselines.
+All four final-image QEMU boots pass (normal88/88,deep88/88/611).
+
+Candidate:`build/rx570-layout-v45/JA-os.img`
+SHA-256:`d6727f351d31899f14b6d5ead1ca400e6201d4e5360c66547a43f17520121473`
+Software evidence:`build/rx570-layout-v45/validation.json`. Physical regression is
+pending;the earlier accepted DP image/evidence remains unchanged. The only
+physical target is still the original RX570/Philips DP profile. Variable CPU
+rendering is not variable GPU modesetting. New framebuffer/VRAM allocation,
+independent mode/link initialization,other configurations/monitors,HDMI,reset,
+DMA isolation and safe device reuse remain open.
+
+See [the layout contract](SCANOUT_LAYOUT.md).
+
+
+## Checked-layout physical regression
+
+V45 passed the matched-image regression on the original RX570
+1002:67DF rev EF / subsystem1458:2310 and Philips DisplayPort connection.
+Both Ring3 drivers acknowledged the checked1024x768 BGRX layout,stride1024,
+backing/required0x300000 before native admission. Native GUI,healthy primary
+CPU-driver replacement,primary hang during an active GUI,fresh rescue and
+GUI reconnection produced correctly oriented readable output. Deliberate rescue
+failure during the GUI drained CPU owners and retained serial shell control.
+
+DP normal primary/fresh rescue and all five primary write-ACK interruptions
+passed;each interrupted primary recovered through a separate rescue process.
+All five rescue write-ACK interruptions stayed incomplete,without replay or
+unverified output publication. CPU cleanup,device quarantine,COM7 kernel/Ring3
+shell control,no-rearm refusal and power readiness passed. The operator
+confirmed16 visible checks and12 readable unassisted controlled reboots.
+
+The record contains49 active sessions/205 commands,
+264599RX/2182TX bytes and
+2508 register loads/128 stores.
+Twenty-one captured GUI-notice bytes sit outside response spans and are retained
+separately. Initial boot and inter-session gaps were not captured;both passive
+logs are zero-byte. No USB byte readback was performed. Host checks,audits and
+all four final-image QEMU runs passed before physical execution;the653-file
+software seal and all240 source fingerprints matched before documentation updates.
+Evidence:`build/rx570-layout-v45/hardware/validation.json`.
+
+Only the original physical profile is qualified. Alternate layouts/formats are
+software-tested CPU descriptions. Firmware-established mode,link and GPU backing
+remain inherited;GOP stays retired after native admission. New VRAM allocation,
+independent output initialization,new modes/boards/monitors,HDMI,hardware GPU-hang
+or reset recovery,DMA isolation and safe GPU memory/device reuse remain open.
+CPU cleanup does not prove GPU/DMA quiescence.
+
+
+## Memory-inventory image recovery regression
+
+The memory-inventory image passed the unchanged original-board native GUI,
+healthy primary CPU-driver replacement, active-GUI primary hang, separate reserved
+rescue, fresh GUI reconnection and terminal rescue-exception regression. Both
+serial shells remained usable after rescue failure; CPU owners drained and a
+controlled reboot returned readable output without intervention. This remains
+recovery on inherited operational mode/link/backing. CPU cleanup does not prove
+GPU/DMA quiescence or safe reuse. See [the physical record](POLARIS_MEMORY.md#physical-qualification).

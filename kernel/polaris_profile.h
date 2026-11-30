@@ -3,6 +3,7 @@
 #include "display_probe.h"
 #include "framebuffer.h"
 #include "polaris_vram.h"
+#include "scanout_layout.h"
 /* Trusted compiled configuration. Pointer identity is checked before dereference.
  * Adding a descriptor does not qualify a target or create a register grant. */
 typedef struct {
@@ -22,12 +23,15 @@ typedef struct {
  u32 original_vertical[3];
  u64 vertical_report_head,vertical_report_tail[8];
 } PolarisPipelineProfile;
+typedef struct {u32 original[5],page;} PolarisDpProfile;
+
 typedef struct {
  u32 id,dce_version;
  PolarisBoardIdentity board;
  PolarisSurfaceProfile surface;
  PolarisAccessProfile access;
  PolarisPipelineProfile pipeline;
+ PolarisDpProfile dp;
 } PolarisHardwareProfile;
 /* Checked CPU backing/layout for a driver reservation, including RAM fixtures.
  * Expected GPU address is not evidence of a live mapping or a VRAM allocation.
@@ -36,6 +40,7 @@ typedef struct {
  const PolarisHardwareProfile *profile;
  u64 cpu_base,bytes,gpu_address;
  u32 pipe,crtc_control;
+ JcosScanoutLayout layout;
 } PolarisSurfaceRuntime;
 /* Independently retained kernel observations; never borrowed from Ring3. */
 typedef struct {

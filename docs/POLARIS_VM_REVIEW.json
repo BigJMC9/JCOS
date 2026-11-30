@@ -1,0 +1,280 @@
+{
+  "schema_version": 1,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "sources": [
+    {
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c",
+      "path": "drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c",
+      "file": "gmc_v8_0.c",
+      "sha256": "51cd840a0d08e980502f572f2327f326a46559e0cd3237442b30684d39197a6a"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/gmc/gmc_8_1_d.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/gmc/gmc_8_1_d.h",
+      "file": "gmc_8_1_d.h",
+      "sha256": "aa9fb82a5fcc372b8ecd3d9a5edadf0aa974318554997754187f68b4311da2bf"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/gmc/gmc_8_1_sh_mask.h",
+      "file": "gmc_8_1_sh_mask.h",
+      "sha256": "19b550a86634bc3bdaff0dd92738fe5a453048a1b29995fc6b8fca42f5238e2f"
+    }
+  ],
+  "scope": "Original1002:67DF EF/1458:2310;operational inherited GMC/DCE;kernel-only read-only configuration;no table contents access",
+  "fields": [
+    {
+      "field": 0,
+      "name": "VM_L2_CNTL",
+      "dword": 1280,
+      "byte": 5120,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 1,
+      "name": "VM_CONTEXT0_CNTL",
+      "dword": 1284,
+      "byte": 5136,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 2,
+      "name": "VM_CONTEXT1_CNTL",
+      "dword": 1285,
+      "byte": 5140,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 3,
+      "name": "VM_CONTEXT0_PAGE_TABLE_START_ADDR",
+      "dword": 1367,
+      "byte": 5468,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 4,
+      "name": "VM_CONTEXT0_PAGE_TABLE_END_ADDR",
+      "dword": 1375,
+      "byte": 5500,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 5,
+      "name": "MC_VM_SYSTEM_APERTURE_LOW_ADDR",
+      "dword": 2061,
+      "byte": 8244,
+      "page": 8192,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 6,
+      "name": "MC_VM_SYSTEM_APERTURE_HIGH_ADDR",
+      "dword": 2062,
+      "byte": 8248,
+      "page": 8192,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 7,
+      "name": "MC_VM_SYSTEM_APERTURE_DEFAULT_ADDR",
+      "dword": 2063,
+      "byte": 8252,
+      "page": 8192,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 8,
+      "name": "VM_CONTEXT0_PROTECTION_FAULT_DEFAULT_ADDR",
+      "dword": 1350,
+      "byte": 5400,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 9,
+      "name": "VM_CONTEXT0_PAGE_TABLE_BASE_ADDR",
+      "dword": 1359,
+      "byte": 5436,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 10,
+      "name": "VM_CONTEXT1_PAGE_TABLE_BASE_ADDR",
+      "dword": 1360,
+      "byte": 5440,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 11,
+      "name": "VM_CONTEXT2_PAGE_TABLE_BASE_ADDR",
+      "dword": 1361,
+      "byte": 5444,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 12,
+      "name": "VM_CONTEXT3_PAGE_TABLE_BASE_ADDR",
+      "dword": 1362,
+      "byte": 5448,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 13,
+      "name": "VM_CONTEXT4_PAGE_TABLE_BASE_ADDR",
+      "dword": 1363,
+      "byte": 5452,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 14,
+      "name": "VM_CONTEXT5_PAGE_TABLE_BASE_ADDR",
+      "dword": 1364,
+      "byte": 5456,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 15,
+      "name": "VM_CONTEXT6_PAGE_TABLE_BASE_ADDR",
+      "dword": 1365,
+      "byte": 5460,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 16,
+      "name": "VM_CONTEXT7_PAGE_TABLE_BASE_ADDR",
+      "dword": 1366,
+      "byte": 5464,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 17,
+      "name": "VM_CONTEXT8_PAGE_TABLE_BASE_ADDR",
+      "dword": 1294,
+      "byte": 5176,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 18,
+      "name": "VM_CONTEXT9_PAGE_TABLE_BASE_ADDR",
+      "dword": 1295,
+      "byte": 5180,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 19,
+      "name": "VM_CONTEXT10_PAGE_TABLE_BASE_ADDR",
+      "dword": 1296,
+      "byte": 5184,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 20,
+      "name": "VM_CONTEXT11_PAGE_TABLE_BASE_ADDR",
+      "dword": 1297,
+      "byte": 5188,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 21,
+      "name": "VM_CONTEXT12_PAGE_TABLE_BASE_ADDR",
+      "dword": 1298,
+      "byte": 5192,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 22,
+      "name": "VM_CONTEXT13_PAGE_TABLE_BASE_ADDR",
+      "dword": 1299,
+      "byte": 5196,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 23,
+      "name": "VM_CONTEXT14_PAGE_TABLE_BASE_ADDR",
+      "dword": 1300,
+      "byte": 5200,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    },
+    {
+      "field": 24,
+      "name": "VM_CONTEXT15_PAGE_TABLE_BASE_ADDR",
+      "dword": 1301,
+      "byte": 5204,
+      "page": 4096,
+      "review": "Configuration descriptor,not fault/status/ack/invalidate/index/data. Raw value retained;no address dereference or inferred ownership."
+    }
+  ],
+  "physical_read_plan": {
+    "crtc_brackets": 12,
+    "samples": 2,
+    "memory_fields_per_sample": 4,
+    "vm_fields_per_sample": 25,
+    "maximum_load_attempts": 70,
+    "new_optional_page": "0x1000",
+    "existing_pages": "four pipe pages plus0x2000 location and0x5000 size",
+    "mapping": "supervisor-only RO/NX/UC;no aliases;exclusive reservation/link/native promotion",
+    "software_admission_seconds": 2,
+    "bus_transaction_timeout": false,
+    "retry": false,
+    "attempt_budget": "Shared link/timing/vertical/stream/memory/reservation/VM;one attempt per boot",
+    "cleanup": "close,release hold,quarantine assignment,exact VM/memory/location/pipe unmaps,cap revoke;retain pins on uncertain removal"
+  },
+  "read_review": {
+    "evidence": "Pinned GMC8 source configures these descriptors directly during enable/disable. L2/context controls have ordinary RREG32 use;headers identify fixed register offsets. No fault/status/ack/clear/invalidation register is admitted. Operational hardware and unchanged power/reset domain remain assumptions;source audit is not physical qualification.",
+    "context": "VMID0..7 and8..15 use separate banks. Context1 control is shared;16 base observations do not describe all table topology. Aperture/default/start/end/base fields use4KiB page units in pinned GMC8 source;all fields remain raw here.",
+    "unproven": "Read side effects and safety outside the operational original target;VM control may represent stale/disabled contexts;no pointer dereference,table extent estimate,free-space conclusion or GPU/DMA quiescence."
+  },
+  "validation": [
+    "Exact active profile CRTC0,other CRTCs disabled before VM reads",
+    "First valid memory prefix before first VM field;stable second memory prefix before second VM sample",
+    "All70 values reject all-ones;all29 sample fields equal;all six CRTC brackets unchanged",
+    "Complete current BAR0 descriptor unchanged;exact BAR5/profile/CPU/serial/lease gates",
+    "Decode only after complete capture and verified CPU cleanup"
+  ],
+  "physical_status": "V53 original-board70-load read-only inventory,cleanup/shared-no-retry,readable monitor and controlled unassisted reboot passed;no owned allocator provider",
+  "physical_allocator_provider": false,
+  "new_gpu_stores": [],
+  "physical_qualification": {
+    "date": "2026-11-30",
+    "image_sha256": "f24fbea64f0737284800894c26479869d0b50ec2d264acd60bda5cde58cf2e67",
+    "evidence": "build/rx570-vm-v53/hardware/validation.json",
+    "inspection": "build/rx570-vm-v53/hardware/vm-inspection.json",
+    "register_loads": 70,
+    "register_stores": 0,
+    "stable_samples": true,
+    "all16_base_words_zero": true,
+    "context0_control": 16776920,
+    "context1_control": 16776920,
+    "context_enable_mask": 1,
+    "context_enable_bits_clear": true,
+    "active_sessions": 3,
+    "commands": 29,
+    "received_bytes": 32090,
+    "sent_bytes": 375,
+    "bytes_outside_command_spans": 0,
+    "readable_capture_prompt": true,
+    "readable_unassisted_reboots": 1,
+    "physical_allocator_provider": false,
+    "table_extent_or_ownership_proven": false,
+    "scope": "Original1002:67DF EF/1458:2310/Z390F10/PhilipsDP;operational inherited configuration only"
+  }
+}

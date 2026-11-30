@@ -66,4 +66,11 @@ static void rom_topology_fixture(unsigned char *b){
  }
  rom_checksum(b);
 }
+/* Firmware1.5:4GiB-relative offset,64KiB firmware request,32KiB driver scratch.
+ * These are synthetic declarations,never a physical memory ownership claim. */
+static inline void rom_memory_fixture(unsigned char *b){
+ rom_routing_fixture(b);rom_put16(b,0xCA,0x1D0);rom_put16(b,0x1D0,12);
+ b[0x1D2]=1;b[0x1D3]=5;rom_put16(b,0x1D4,0);rom_put16(b,0x1D6,0x40);
+ rom_put16(b,0x1D8,64);rom_put16(b,0x1DA,32);rom_checksum(b);
+}
 #endif

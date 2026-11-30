@@ -28,6 +28,7 @@ typedef struct {
     u64 kernel_threads;
     u64 scheduler_threads;
     bool terminal_render;
+    ScanoutMemoryView backing;
 } DisplayServiceBaseline;
 
 static void report(const char *name, bool pass) {
@@ -53,14 +54,18 @@ static bool capture_baseline(DisplayServiceBaseline *out) {
     out->kernel_threads = process_thread_count(kernel);
     out->scheduler_threads = scheduler_thread_count();
     out->terminal_render = terminal_render_enabled();
-    return true;
+    return framebuffer_storage_info(&out->backing);
 }
 
 static bool baseline_matches(const DisplayServiceBaseline *baseline) {
     if (!baseline) return false;
     Process *kernel = process_kernel();
     CapabilityTable *caps = kernel ? process_capabilities(kernel) : 0;
+    ScanoutMemoryView backing;
     return kernel && caps &&
+        framebuffer_storage_info(&backing) && backing.arena_id==baseline->backing.arena_id &&
+        backing.id==baseline->backing.id && backing.cpu_pins==baseline->backing.cpu_pins &&
+        backing.device_pins==baseline->backing.device_pins &&
         pmm_stats().free_pages == baseline->free_pages &&
         process_object_count() == baseline->processes &&
         address_space_object_count() == baseline->address_spaces &&
@@ -125,6 +130,11 @@ void display_service_test_run(void) {
         display_direct_owner_process_id() == first_pid && !terminal_render_enabled();
     report("RING3 SERVICE START / DIRECT GOP LEASE", lease_owned);
     if (!lease_owned) goto fail;
+    ScanoutMemoryView backing;
+    bool cpu_pinned=framebuffer_storage_info(&backing) && backing.id==baseline.backing.id &&
+        backing.cpu_pins==baseline.backing.cpu_pins+1 && backing.device_pins==1;
+    report("ACTUAL GOP SERVICE HOLDS IMPORTED BACKING CPU PIN",cpu_pinned);
+    if(!cpu_pinned)goto fail;
 
     bool retirement_refused = !display_retire_firmware_scanout() &&
         framebuffer_firmware_valid() && display_direct_state() == DISPLAY_LEASE_USER &&
@@ -176,6 +186,9 @@ void display_service_test_run(void) {
         display_direct_owner_process_id() == first_pid && !terminal_render_enabled();
     report("USER FAULT CONTAINED / LEASE RETAINED", fault_contained);
     if (!fault_contained) goto fail;
+    bool fault_pin=framebuffer_storage_info(&backing) && backing.cpu_pins==baseline.backing.cpu_pins+1 && backing.device_pins==1;
+    report("DEAD GOP SERVICE RETAINS CPU PIN UNTIL MAPPING TEARDOWN",fault_pin);
+    if(!fault_pin)goto fail;
 
     bool recovered = display_service_recover() &&
         display_service_state() == MANAGED_SERVICE_STOPPED &&

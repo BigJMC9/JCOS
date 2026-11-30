@@ -10,7 +10,7 @@
 #include "userspace_shell.h"
 #include "graphical_session.h"
 static SerialWorker worker;
-enum {BEGIN=1,RESCUE,DIAGNOSTIC,POLICY,STATUS,FINISH,POWER,ARM,PRESENT,COLLECT,RECONNECT,LAUNCH,RESTART,VTOTAL,VTOTAL_FAULT1,VTOTAL_FAULT2,VTOTAL_FAULT3,RESCUE_VTOTAL_FAULT1,RESCUE_VTOTAL_FAULT2,RESCUE_VTOTAL_FAULT3};
+enum {BEGIN=1,RESCUE,DIAGNOSTIC,POLICY,STATUS,FINISH,POWER,ARM,PRESENT,COLLECT,RECONNECT,LAUNCH,RESTART,VTOTAL,VTOTAL_FAULT1,VTOTAL_FAULT2,VTOTAL_FAULT3,RESCUE_VTOTAL_FAULT1,RESCUE_VTOTAL_FAULT2,RESCUE_VTOTAL_FAULT3,DP,DP_FAULT1,DP_FAULT2,DP_FAULT3,DP_FAULT4,DP_FAULT5,RESCUE_DP_FAULT1,RESCUE_DP_FAULT2,RESCUE_DP_FAULT3,RESCUE_DP_FAULT4,RESCUE_DP_FAULT5};
 static u32 pending_role;
 static bool pending_spin;
 static u64 pending_since;
@@ -38,6 +38,10 @@ static u32 dispatch(void *unused,u32 op,u64 arg) {
         polaris_native_begin_vtotal((const BootInfo*)arg,op-VTOTAL);break;
     case RESCUE_VTOTAL_FAULT1:case RESCUE_VTOTAL_FAULT2:case RESCUE_VTOTAL_FAULT3:
         polaris_native_begin_rescue_fault((const BootInfo*)arg,op-RESCUE_VTOTAL_FAULT1+1);break;
+    case DP:case DP_FAULT1:case DP_FAULT2:case DP_FAULT3:case DP_FAULT4:case DP_FAULT5:
+        polaris_native_begin_dp((const BootInfo*)arg,op-DP,0);break;
+    case RESCUE_DP_FAULT1:case RESCUE_DP_FAULT2:case RESCUE_DP_FAULT3:case RESCUE_DP_FAULT4:case RESCUE_DP_FAULT5:
+        polaris_native_begin_dp((const BootInfo*)arg,0,op-RESCUE_DP_FAULT1+1);break;
     case BEGIN:polaris_native_begin((const BootInfo*)arg);break;
     case RESCUE:polaris_native_rescue();break;
     case DIAGNOSTIC:polaris_native_diagnostic((u32)(arg>>1),(arg&1)!=0);break;
@@ -113,6 +117,12 @@ void polaris_watch_begin_rescue_fault(const BootInfo *boot,u32 prefix){
     if(!serial_worker_start(&worker,dispatch,0,timer_frequency())){terminal_writeln("REFUSED: GRAPHICS WORKER RESERVATION INCOMPLETE; NO GPU ACCESS.");return;}
     (void)call(RESCUE_VTOTAL_FAULT1+prefix-1,(u64)boot);
 }
+void polaris_watch_begin_dp(const BootInfo *boot,u32 p,u32 r){
+    if(!boot || p>5 || r>5 || (p && r))return;
+    if(!inactive()){terminal_writeln("REFUSED: GRAPHICS WORKER ALREADY OWNS NATIVE STATE.");return;}
+    if(!serial_worker_start(&worker,dispatch,0,timer_frequency())){terminal_writeln("REFUSED: GRAPHICS WORKER RESERVATION INCOMPLETE; NO GPU ACCESS.");return;}
+    (void)call(r?RESCUE_DP_FAULT1+r-1:DP+p,(u64)boot);
+}
 bool polaris_watch_launch(const BootInfo *boot) {
     if (!boot || !inactive())return false;
     if (!serial_worker_start(&worker,dispatch,0,timer_frequency()))return false;
@@ -153,6 +163,7 @@ bool polaris_watch_power_prepare(void) {
     return call(POWER,0) && !serial_worker_present(&worker);
 }
 #else
+void polaris_watch_begin_dp(const BootInfo *b,u32 p,u32 r){(void)b;(void)p;(void)r;terminal_writeln("POLARIS NATIVE WRITES DISABLED IN THIS BUILD.");}
 void polaris_watch_begin_vtotal(const BootInfo *b,u32 p){(void)b;(void)p;terminal_writeln("POLARIS NATIVE WRITES DISABLED IN THIS BUILD.");}
 void polaris_watch_begin_rescue_fault(const BootInfo *b,u32 p){(void)b;(void)p;terminal_writeln("POLARIS NATIVE WRITES DISABLED IN THIS BUILD.");}
 bool polaris_watch_restart(void){return false;}

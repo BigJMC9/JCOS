@@ -65,9 +65,11 @@ bool pci_assignment_claim_supervised(PciAssignment *assignment,CapabilityHandle 
 bool pci_assignment_authorized(PciAssignment *assignment, Process *process,
     CapabilityHandle handle);
 
-/* Subordinate BAR/IRQ/DMA objects pin the assignment independently of its
+/* Subordinate BAR/IRQ/DMA objects and retained scanout imports pin the assignment independently of its
  * owner capability. New children require a live ASSIGNED owner authority;
- * release is allowed while quiescing or quarantined so teardown can finish. */
+ * release is allowed while quiescing or quarantined so teardown can finish.
+ * A retained scanout import deliberately has no child-release path: CPU alias
+ * teardown does not prove that scanout/device access has ended. */
 bool pci_assignment_child_acquire(PciAssignment *assignment, Process *process,
     CapabilityHandle assignment_handle);
 bool pci_assignment_child_release(PciAssignment *assignment, u64 owner_process_id);

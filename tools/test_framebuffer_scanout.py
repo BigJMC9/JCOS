@@ -16,7 +16,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     exe = output / ("framebuffer-scanout.exe" if os.name == "nt" else "framebuffer-scanout")
     sources = ["tools/tests/framebuffer_scanout_test.c", "kernel/framebuffer.c",
-               "kernel/display.c", "kernel/terminal.c", "kernel/lib.c", "kernel/font8x8.c"]
+               "kernel/display.c", "kernel/terminal.c", "kernel/scanout_memory.c", "kernel/lib.c", "kernel/font8x8.c"]
     subprocess.run([args.cc, "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                     *[str(root / name) for name in sources], "-o", str(exe)], check=True)
     for scenario in ("idle", "preempt", "present"):

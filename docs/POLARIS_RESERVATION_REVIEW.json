@@ -1,0 +1,244 @@
+{
+  "schema_version": 2,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "sources": [
+    {
+      "path": "drivers/gpu/drm/amd/amdgpu/amdgpu.h",
+      "file": "amdgpu.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/amdgpu.h",
+      "sha256": "5c53aa4ffb811ff17284223c5dc497abece1285d616a10f1a6ab80d7e4f93c2c"
+    },
+    {
+      "path": "drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c",
+      "file": "gmc_v8_0.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c",
+      "sha256": "51cd840a0d08e980502f572f2327f326a46559e0cd3237442b30684d39197a6a"
+    },
+    {
+      "path": "drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.c",
+      "file": "amdgpu_gmc.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/amdgpu_gmc.c",
+      "sha256": "601900e6d316151c18bd4ea5c27cbcd640ab6a8ee5babcdc0ecc7565918014f9"
+    },
+    {
+      "path": "drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c",
+      "file": "amdgpu_ttm.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/amdgpu_ttm.c",
+      "sha256": "cee0f8235487041969269274f79b8e1f12f44c89cd5622bcd390e56ae027e2d2"
+    },
+    {
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "file": "dce_11_2_d.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "sha256": "7f865912129ac67966827035d5a34b4362f8a3156a56e298cb995386ce77a644"
+    },
+    {
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "file": "dce_11_2_sh_mask.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "sha256": "cd5dde10fcdf14c5355f54dc34c84b7fef30d8864045ae4f5172d7e66beab737"
+    },
+    {
+      "path": "drivers/gpu/drm/amd/include/atombios.h",
+      "file": "atombios.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/atombios.h",
+      "sha256": "f7ca3f6cde2db6dcadd2606fa5af53c8be7308f0442fc3a76dfc815985ee0dd0"
+    }
+  ],
+  "scope": "Original1002:67DF EF/1458:2310;kernel-only read-only observation;retained ROM declarations;unowned offset plan",
+  "new_fields": [
+    {
+      "name": "D1VGA_CONTROL",
+      "dword": 204,
+      "byte": 816,
+      "mask": 1
+    },
+    {
+      "name": "VIEWPORT_SIZE",
+      "dword": 7005,
+      "byte": 28020,
+      "width_mask": 1073676288,
+      "height_mask": 16383
+    }
+  ],
+  "load_order": "Six CRTC controls;two [MC_FB,HDP,SIZE,FB_OFFSET(raw),VGA,VIEWPORT];six CRTC controls",
+  "max_load_attempts": 24,
+  "policy": {
+    "minimum_low_exclusion_bytes": 9437184,
+    "candidate_alignment_bytes": 16777216,
+    "source": "JA OS conservative policy;not upstream allocation authority",
+    "firmware_exclusion": "page-rounded declaration;known region only",
+    "driver_scratch": "request only;placement unresolved",
+    "mandatory_blockers": [
+      "NO_OWNERSHIP",
+      "NO_DEVICE_COMPLETION"
+    ],
+    "optional_blocker": "SCRATCH_UNPLACED",
+    "driver_access_exclusion": {
+      "table_revision": "1.5",
+      "source": "Pinned atombios.h VRAM_UsageByFirmware Note3 and following1.5 structure",
+      "before_nonzero_firmware_start": "driver offset=declared firmware offset-driver request",
+      "zero_start_small": "driver offset=installed bytes-driver request",
+      "zero_start_large": "driver offset=CPU aperture bytes-driver request",
+      "installed_threshold_bytes": 2147483648,
+      "underflow": "refuse with cleared output",
+      "rounding": "outward to4096-byte pages;sort/merge all three exclusions;largest16MiB-aligned gap",
+      "live_placement_proven": false,
+      "scratch_blocker_retained": true
+    }
+  },
+  "physical_status": "V50 original-board declaration-derived exclusion policy,24-load capture,cleanup,shared no-retry,serial and unassisted readable reboot passed;live placement/ownership unproven;physical allocation blocked",
+  "physical_allocator_provider": false,
+  "limits": [
+    "No VRAM content access,new stores,owned arena,physical allocation/free/reuse",
+    "Firmware operational GPU required;no hotplug/power/reset",
+    "CPU cleanup is not GPU/DMA completion",
+    "ROM copy is not a live ownership registry",
+    "Original native primary/rescue/presenter payloads and ABI unchanged",
+    "Driver access rule supplies a conservative exclusion;current hardware placement and ownership remain unverified;all nonzero-request blockers remain7"
+  ],
+  "prior_physical_qualification": {
+    "image_sha256": "6f9df4a1634a39b8922059b0f610cd244ee421509fcac59c337009b9f28e5e30",
+    "evidence": "build/rx570-reserve-v49/hardware/validation.json",
+    "capture": {
+      "result": "PASS_PHYSICAL_24_LOAD_PRE_OS_EXCLUSION_PLAN_AND_SHARED_NO_RETRY",
+      "utc": "2026-11-13T09:14:31.555538+00:00",
+      "raw_sha256": "b8ed7e0482fb80b35dd34db9a59f0d61be12eb291edad1848a6e2f2e6e320985",
+      "register_loads": 24,
+      "register_stores": 0,
+      "ordered_samples": [
+        2151744273,
+        2151678736,
+        2151678736,
+        2151678736,
+        2151678736,
+        2151678736,
+        4127192064,
+        4093640704,
+        8192,
+        0,
+        0,
+        67109632,
+        4127192064,
+        4093640704,
+        8192,
+        0,
+        0,
+        67109632,
+        2151744273,
+        2151678736,
+        2151678736,
+        2151678736,
+        2151678736,
+        2151678736
+      ],
+      "decoded": {
+        "installed_bytes": 8589934592,
+        "gpu_start": 1047972020224,
+        "gpu_end": 1056561954816,
+        "hdp_start": 1047972020224,
+        "vga_control": 0,
+        "viewport": 67109632,
+        "pre_os_bytes": 3145728,
+        "low_exclusion_bytes": 9437184,
+        "firmware_offset": 0,
+        "firmware_bytes": 0,
+        "driver_scratch_request_bytes": 32768,
+        "candidate_offset": 16777216,
+        "candidate_bytes": 251658240,
+        "blockers": 7
+      },
+      "cleanup_complete": true,
+      "shared_reservation_memory_stream_no_retry": true,
+      "serial_control": true,
+      "reboot_ready": true,
+      "physical_allocator_provider": false,
+      "free_vram_or_ownership_proven": false,
+      "gpu_dma_quiescence_proven": false,
+      "scope": "Original RX570/PhilipsDP;operational inherited scanout;unowned candidate only;no physical allocation or device-content access"
+    },
+    "active_sessions": 13,
+    "commands": 74,
+    "readable_graphical_checks": 4,
+    "readable_capture_prompt": 1,
+    "readable_unassisted_reboots": 2,
+    "new_gpu_write_sequence": false,
+    "physical_allocator_provider": false,
+    "scope": "Original1002:67DF EF/1458:2310/PhilipsDP;operational inherited link/mode/backing"
+  },
+  "physical_qualification": {
+    "image_sha256": "041ea536870bdedc93e2ea89db6dacdb44939dd7b00af101d813e3c1d6b0bcf1",
+    "evidence": "build/rx570-scratch-v50/hardware/validation.json",
+    "capture": {
+      "result": "PASS_PHYSICAL_ATOM15_DRIVER_EXCLUSION_24_LOAD_PLAN_AND_SHARED_NO_RETRY",
+      "utc": "2026-11-23T13:02:27.720512+00:00",
+      "raw_sha256": "85bd9b419f0ebe68ece383fddd66a852819e200bafec212bade6bcd890fb026c",
+      "register_loads": 24,
+      "register_stores": 0,
+      "ordered_samples": [
+        2151744273,
+        2151678736,
+        2151678736,
+        2151678736,
+        2151678736,
+        2151678736,
+        4127192064,
+        4093640704,
+        8192,
+        0,
+        0,
+        67109632,
+        4127192064,
+        4093640704,
+        8192,
+        0,
+        0,
+        67109632,
+        2151744273,
+        2151678736,
+        2151678736,
+        2151678736,
+        2151678736,
+        2151678736
+      ],
+      "decoded": {
+        "installed_bytes": 8589934592,
+        "gpu_start": 1047972020224,
+        "gpu_end": 1056561954816,
+        "hdp_start": 1047972020224,
+        "vga_control": 0,
+        "viewport": 67109632,
+        "pre_os_bytes": 3145728,
+        "low_exclusion_bytes": 9437184,
+        "firmware_offset": 0,
+        "firmware_bytes": 0,
+        "driver_scratch_request_bytes": 32768,
+        "driver_access_rule": 3,
+        "driver_access_offset": 268402688,
+        "driver_access_bytes": 32768,
+        "candidate_offset": 16777216,
+        "candidate_bytes": 251625472,
+        "blockers": 7
+      },
+      "cleanup_complete": true,
+      "shared_reservation_memory_stream_no_retry": true,
+      "serial_control": true,
+      "reboot_ready": true,
+      "physical_allocator_provider": false,
+      "free_vram_or_ownership_proven": false,
+      "gpu_dma_quiescence_proven": false,
+      "scope": "Original RX570/PhilipsDP;operational inherited scanout;unowned candidate only;no physical allocation or device-content access"
+    },
+    "active_sessions": 3,
+    "commands": 20,
+    "readable_capture_prompt": 1,
+    "readable_unassisted_reboots": 1,
+    "register_loads": 24,
+    "register_stores": 0,
+    "physical_allocator_provider": false,
+    "live_placement_proven": false,
+    "native_graphics_repeated": false,
+    "prior_graphics_evidence": "build/rx570-reserve-v49/hardware/validation.json",
+    "scope": "Original1002:67DF EF/1458:2310/PhilipsDP;operational inherited scanout;declaration-derived exclusion only"
+  }
+}

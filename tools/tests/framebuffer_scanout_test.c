@@ -275,6 +275,10 @@ int main(int argc, char **argv) {
     CHECK(display_direct_prepare_native(native_id,USER_BASE,&mapping,&active,&pointer) &&
         pointer==USER_BASE+candidate.page_offset && mapping.physical_base==candidate.physical_base &&
         active.width==candidate.width && display_direct_state()==DISPLAY_LEASE_HANDOFF);
+    CHECK(mapping.backing==framebuffer_storage() && scanout_memory_backing_valid(mapping.backing));
+    ScanoutMemoryView storage;
+    CHECK(framebuffer_storage_info(&storage) && storage.origin==SCANOUT_MEMORY_IMPORTED &&
+        !storage.cpu_pins && storage.device_pins==1);
     CHECK(framebuffer_output_revoke(native_id) && !display_direct_commit(&user));
     CHECK(!framebuffer_native_install(&info,true,&rescue_id) && !rescue_id);
     CHECK(display_direct_abort() && !terminal_render_enabled());

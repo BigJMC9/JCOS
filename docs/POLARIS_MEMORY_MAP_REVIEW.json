@@ -1,0 +1,148 @@
+{
+  "schema_version": 1,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "sources": [
+    {
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c",
+      "path": "drivers/gpu/drm/amd/amdgpu/gmc_v8_0.c",
+      "file": "gmc_v8_0.c",
+      "sha256": "51cd840a0d08e980502f572f2327f326a46559e0cd3237442b30684d39197a6a"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/gmc/gmc_8_1_d.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/gmc/gmc_8_1_d.h",
+      "file": "gmc_8_1_d.h",
+      "sha256": "aa9fb82a5fcc372b8ecd3d9a5edadf0aa974318554997754187f68b4311da2bf"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/bif/bif_5_0_d.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/bif/bif_5_0_d.h",
+      "file": "bif_5_0_d.h",
+      "sha256": "2e8e70894de1edae1b7316570432c81a9e878d376f153d95311ecd808b238ca1"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/oss/oss_3_0_d.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/oss/oss_3_0_d.h",
+      "file": "oss_3_0_d.h",
+      "sha256": "4769d032f6c15ddff2277bff0ca430dbaac86d3aed4e2f6ea05c453d166b3c37"
+    }
+  ],
+  "scope": "Kernel-only read-only memory resource inventory;original1002:67DF EF/1458:2310;no userspace register grant,VRAM access or allocator provider",
+  "fields": [
+    {
+      "name": "MC_VM_FB_LOCATION",
+      "dword": 2057,
+      "byte": 8228,
+      "page": 8192,
+      "semantics": "Base and inclusive top in16MiB units;existing qualified location read"
+    },
+    {
+      "name": "HDP_NONSURFACE_BASE",
+      "dword": 2817,
+      "byte": 11268,
+      "page": 8192,
+      "semantics": "GPU aperture base in256-byte units;existing qualified location read"
+    },
+    {
+      "name": "CONFIG_MEMSIZE",
+      "dword": 5386,
+      "byte": 21544,
+      "page": 20480,
+      "semantics": "MiB;strictly refuse zero/upper16bits instead of applying upstream bad-board workaround"
+    },
+    {
+      "name": "MC_VM_FB_OFFSET",
+      "dword": 2074,
+      "byte": 8296,
+      "page": 8192,
+      "semantics": "Raw diagnostic only;upstream shift22 path is APU-only and is not used for discrete-GPU address translation"
+    }
+  ],
+  "physical_read_plan": {
+    "fields_per_sample": 4,
+    "samples": 2,
+    "maximum_load_attempts": 8,
+    "order": [
+      0,
+      1,
+      2,
+      3,
+      0,
+      1,
+      2,
+      3
+    ],
+    "new_optional_page": "0x5000",
+    "mapping": "Kernel RO/NX/UC;existing location page required;exclusive with link preparation/native write promotion",
+    "software_admission_seconds": 2,
+    "bus_transaction_timeout": false,
+    "retry": false,
+    "attempt_budget": "Shared link/timing/vertical/stream/memory one attempt per boot",
+    "target": "Only current compiled original-board/GOP/D0/CPU/serial/lease profile",
+    "cleanup": "Hold blocks unmap;exact leaf ledger;inconsistent removal retains poison/pins;inherited assignment quarantined"
+  },
+  "validation": [
+    "Both samples equal;all-ones refused",
+    "Size equals decoded MC span;HDP base equalsMC start",
+    "Complete current firmware BAR0 unchanged around capture;aligned,nonoverflowing and within span",
+    "Retained GOP extent fits visible aperture;CPU/GPU address spaces remain distinct",
+    "Any capture/decode/cleanup failure suppresses decoded map"
+  ],
+  "limits": [
+    "Operational firmware-established GPU and clocks assumed;not cold initialization or reset recovery",
+    "Read-only source review does not establish physical safety or bus transaction timeout",
+    "Register size/MC ranges/aperture bounds do not establish free VRAM,ownership or complete exclusions",
+    "No firmware/scratch placement inferred;no OWNED arena/provider,VRAM read/write,allocation/free or reuse",
+    "Primary/rescue protocols and sequences unchanged;only original-board read-only resource capture and inherited-mode graphics regression qualified"
+  ],
+  "physical_status": "V48 original-board eight-load read-only memory capture,shared no-retry,serial/two unassisted reboots and unchanged native graphics/recovery regression passed;no physical allocator provider",
+  "physical_qualification": {
+    "image_sha256": "4e941623f9a761afa758f6238cc5d9587ca544ccf02b677387d154f31fe41254",
+    "evidence": "build/rx570-memory-map-v48/hardware/validation.json",
+    "capture": {
+      "result": "PASS_PHYSICAL_EIGHT_LOAD_MEMORY_SIZE_APERTURE_OBSERVATION_AND_SHARED_NO_RETRY",
+      "utc": "2026-11-13T08:23:27.838707+00:00",
+      "raw_sha256": "d93b164521dcad4a3ac16512f8446d5a2a49e581b9755d9b4bbfd52595be36f7",
+      "register_loads": 8,
+      "register_stores": 0,
+      "ordered_samples": [
+        4127192064,
+        4093640704,
+        8192,
+        0,
+        4127192064,
+        4093640704,
+        8192,
+        0
+      ],
+      "decoded": {
+        "installed_bytes": 8589934592,
+        "mc_gpu_start": 1047972020224,
+        "mc_gpu_end_exclusive": 1056561954816,
+        "hdp_gpu_start": 1047972020224,
+        "cpu_aperture_base": 1342177280,
+        "visible_aperture_bytes": 268435456,
+        "retained_gop_offset": 0,
+        "retained_gop_bytes": 3145728,
+        "raw_mc_vm_fb_offset": 0
+      },
+      "cleanup_complete": true,
+      "inherited_assignment_quarantine_retained": true,
+      "shared_memory_stream_no_retry": true,
+      "serial_control": true,
+      "reboot_ready": true,
+      "physical_allocator_provider": false,
+      "free_vram_or_ownership_proven": false,
+      "gpu_dma_quiescence_proven": false,
+      "scope": "Original RX570/PhilipsDP;operational inherited scanout;read-only register descriptions,not VRAM contents"
+    },
+    "active_sessions": 13,
+    "commands": 73,
+    "readable_graphical_checks": 4,
+    "readable_memory_capture_prompt": 1,
+    "readable_unassisted_reboots": 2,
+    "scope": "Original1002:67DF EF/1458:2310/PhilipsDP;operational inherited mode/link/backing",
+    "new_gpu_write_sequence": false,
+    "physical_allocator_provider": false
+  }
+}

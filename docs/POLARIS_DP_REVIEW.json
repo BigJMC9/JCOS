@@ -1,0 +1,190 @@
+{
+  "schema_version": 2,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "sources": [
+    {
+      "path": "drivers/gpu/drm/amd/display/dc/dce/dce_link_encoder.c",
+      "file": "dce_link_encoder.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/display/dc/dce/dce_link_encoder.c",
+      "sha256": "00850980541655910f3c97d68af789e5fa4a1b7d2cf301bcdbdcd7c8c801e360",
+      "bytes": 51785
+    },
+    {
+      "path": "drivers/gpu/drm/amd/display/dc/dce/dce_link_encoder.h",
+      "file": "dce_link_encoder.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/display/dc/dce/dce_link_encoder.h",
+      "sha256": "8f242dd953109146e5d86ca5b980182a92c99590381c25629326ed4731080f22",
+      "bytes": 10001
+    },
+    {
+      "path": "drivers/gpu/drm/amd/display/dc/dce/dce_stream_encoder.c",
+      "file": "dce_stream_encoder.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/display/dc/dce/dce_stream_encoder.c",
+      "sha256": "111399cf9ece04d7d4d349d27014eefba520566a8d41df3d4b1d5637b11c1b40",
+      "bytes": 46262
+    },
+    {
+      "path": "drivers/gpu/drm/amd/display/dc/resource/dce112/dce112_resource.c",
+      "file": "dce112_resource.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/display/dc/resource/dce112/dce112_resource.c",
+      "sha256": "38d0357ba68540159df93ca29dee2b26b201d8bf6940dfed3854f8270146a413",
+      "bytes": 38572
+    },
+    {
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "file": "dce_11_2_d.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "sha256": "7f865912129ac67966827035d5a34b4362f8a3156a56e298cb995386ce77a644",
+      "bytes": 874647
+    },
+    {
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "file": "dce_11_2_sh_mask.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "sha256": "cd5dde10fcdf14c5355f54dc34c84b7fef30d8864045ae4f5172d7e66beab737",
+      "bytes": 1285290
+    },
+    {
+      "path": "drivers/gpu/drm/amd/amdgpu/amdgpu_atombios.c",
+      "file": "amdgpu_atombios.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/amdgpu_atombios.c",
+      "sha256": "ae8a41ffd9baafeeedd213b589389eca8be6cf68fe8c33f837b7d5ec63d64113",
+      "bytes": 58764
+    },
+    {
+      "file": "dce110_timing_generator.c",
+      "path": "drivers/gpu/drm/amd/display/dc/dce110/dce110_timing_generator.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/display/dc/dce110/dce110_timing_generator.c",
+      "sha256": "aa7451a5d9b7d57a3005312ccf680e17204644a9cb5a88f17b9045ace5d1ca84"
+    },
+    {
+      "file": "reg_helper.h",
+      "path": "drivers/gpu/drm/amd/display/dc/inc/reg_helper.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/display/dc/inc/reg_helper.h",
+      "sha256": "3d4a2cfdbaa61dccc3cfe417a5109796c989623ed49e87572b58d6c392ee88b9",
+      "bytes": 17774
+    },
+    {
+      "file": "dc_helper.c",
+      "path": "drivers/gpu/drm/amd/display/dc/dc_helper.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/display/dc/dc_helper.c",
+      "sha256": "a6605000454d3acd3ce8def57772fbaf752459402cf024a3e3fece095719057f",
+      "bytes": 22048
+    }
+  ],
+  "physical_target": "0000:01:00.0 1002:67DF EF / 1458:2310;Z390/F10/i7-9700K/Philips272M8 DisplayPort;original profile only",
+  "prerequisites": [
+    "Exact canonical compiled profile and current selected GOP/PCI/BAR5/D0/CPU/serial/writer lease checks",
+    "96 ordered preflight reads;two exact tail samples [0x10201,0,0x01000000,0,2];original86-value gate;retained copied vertical report",
+    "Both independent native/rescue processes reserved RO;GOP permanently retired;two same-buffer plane stores completed before optional DP RW promotion"
+  ],
+  "register_fields": [
+    {
+      "selector": 0,
+      "register": "mmDP2_DP_VID_STREAM_CNTL",
+      "byte_offset": 78480,
+      "width": 4,
+      "access": "read-only",
+      "page": 77824
+    },
+    {
+      "selector": 1,
+      "register": "mmDP2_DP_STEER_FIFO",
+      "byte_offset": 78484,
+      "width": 4,
+      "access": "read-only",
+      "page": 77824
+    },
+    {
+      "selector": 2,
+      "register": "mmDIG2_DIG_FE_CNTL",
+      "byte_offset": 77824,
+      "width": 4,
+      "access": "read-only",
+      "page": 77824
+    },
+    {
+      "selector": 3,
+      "register": "mmCRTC0_CRTC_MASTER_UPDATE_LOCK",
+      "byte_offset": 28404,
+      "width": 4,
+      "access": "read-only",
+      "page": 24576
+    },
+    {
+      "selector": 4,
+      "register": "mmCRTC0_CRTC_MASTER_UPDATE_MODE",
+      "byte_offset": 28408,
+      "width": 4,
+      "access": "read-only",
+      "page": 24576
+    }
+  ],
+  "stores": [
+    {
+      "field": 0,
+      "value": "exact observed known stream word AND NOT ENABLE;preserve STATUS and CHANGE_KEEPOUT"
+    },
+    {
+      "field": 1,
+      "values": [
+        1
+      ]
+    },
+    {
+      "field": 2,
+      "values": [
+        16778240
+      ]
+    },
+    {
+      "field": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "field": 0,
+      "value": "exact post-prime observed known disabled/status0 stream word OR ENABLE;preserve CHANGE_KEEPOUT"
+    }
+  ],
+  "ordering": [
+    "Stream disable toggles ENABLE only in admitted observed word;DIS_DEFER remains2;poll STATUS0 while allowing named keepout variation before FIFO reset1",
+    "DIG_START bit0x400;posted read allows self-clear or sticky;clear FIFO0 and posted-read0",
+    "At least3 separately observed PIT transitions at unchanged timer frequency1..1000Hz before enabling;conservative greater than100us including a pending first IRQ;no exact elapsed microsecond measurement",
+    "Read source stream withENABLE0/STATUS0 and optionalKEEP_OUT;enable togglesENABLE only;verify known controls,STATUS1 and at least2 progressing frames;keepout is preserved,not used to infer write permission"
+  ],
+  "budgets": {
+    "preflight_reads": 96,
+    "per_round_max_reads": 141,
+    "per_round_max_stores": 5,
+    "per_round_max_blank_polls": 16,
+    "per_round_max_verify_polls": 16,
+    "per_round_max_waits": 31,
+    "per_round_max_messages": 177,
+    "software_seconds": 2,
+    "retries": 0,
+    "bus_transaction_timeout": false
+  },
+  "recovery": "One independently reserved fresh Ring3 rescue;kernel-retained originals;from any known interruption prefix first disable stream and observe status0,then perform same five-store round before plane rebind;failed/ambiguous rescue drains CPU owners and stays headless with parent quarantined",
+  "access": "No user MMIO mapping;semantic IPC;independent kernel gate and exact per-round MMIO store ledger;promote only existing profile DIG2 page0x13000 to supervisor RW/NX/UC;DCP page0x6000 already RW;other link pages stay RO;consume before IO;unmap before pin release;stream write additionally requires held per-round observed known word matching exactly ENABLE-only change;witness consumed before store and invalidated on recovery arm",
+  "unchanged": [
+    "M/N and automatic-M setup",
+    "Link rate/lane count/training/AUX/DPCD",
+    "Timing/base totals/vertical override/update lock/update mode",
+    "Surface address/layout/GOP memory backing",
+    "Other physical profiles/generations/HDMI",
+    "IRQ/DMA/IOMMU/GPU reset and device reuse"
+  ],
+  "evidence_scope": "Pinned upstream blank/unblank dependencies adapted to the observed inherited operational link;not independent output initialization or hardware-hang recovery",
+  "physical_status": "PASS_WITH_LIMITS:original RX570/Philips DP v44 and matched-layout v45 normal primary/fresh rescue;all5primary/all5rescue write-ACK interruptions,serial containment and unassisted reboots;hardware/validation.json under each matched build;inherited operational link/mode/backing only",
+  "dynamic_stream_field": {
+    "compiled": "POLARIS_DP_KEEPOUT_MASK",
+    "upstream": "DP_VID_STREAM_CNTL__DP_VID_STREAM_CHANGE_KEEPOUT_MASK",
+    "value": 1048576,
+    "access_policy": "Known observed field only;not declared RO/W1C;never independently set or cleared;preserve in validated RMW",
+    "baseline": "Original96value preflight remains exact10201 withkeepout0",
+    "observation": "Physical v43 stream disable returned10200 then100200;primary/rescue rejected before FIFO/DIG/enable"
+  },
+  "read_modify_write_review": "Pinned DCE stream consumers REG_UPDATE only ENABLE;reg_helper.h routes to generic_reg_update_ex;dc_helper.c reads complete current word,masks only requested field,then writes. This scoped adaptation preserves the named observed keepout bit;no RO/clearability/keepout timing guarantee is inferred. All other unknown bits still refuse."
+}

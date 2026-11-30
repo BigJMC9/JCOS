@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "sources": [
+    {
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/atombios.h",
+      "path": "drivers/gpu/drm/amd/include/atombios.h",
+      "file": "atombios.h",
+      "sha256": "f7ca3f6cde2db6dcadd2606fa5af53c8be7308f0442fc3a76dfc815985ee0dd0"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/amdgpu_atombios.c",
+      "path": "drivers/gpu/drm/amd/amdgpu/amdgpu_atombios.c",
+      "file": "amdgpu_atombios.c",
+      "sha256": "ae8a41ffd9baafeeedd213b589389eca8be6cf68fe8c33f837b7d5ec63d64113"
+    }
+  ],
+  "scope": "Read-only firmware-provided ROM data;first uncompressed PCI legacy image only;no GPU MMIO,new mappings,table execution,allocation/free or free-VRAM inference",
+  "facts": {
+    "master_memory_entry": 11,
+    "table_bytes": 12,
+    "format": 1,
+    "revision": 5,
+    "max_records": 1,
+    "record_bytes": 8,
+    "start_offset": 4,
+    "firmware_kb_offset": 8,
+    "driver_kb_offset": 10,
+    "kb_bytes": 1024,
+    "operation_flags_mask": "0xC0000000",
+    "operation_flags_shift": 30,
+    "known_flags": [
+      0,
+      1,
+      2
+    ],
+    "private_rom_protocol": 5,
+    "memory_query_base": 276,
+    "memory_words": 5,
+    "total_queries": 281
+  },
+  "source_semantics": [
+    "Header describes runtime-filled table;ROM RAM copy is a snapshot,not a live ownership registry",
+    "Version1.4 changes start offset to KB;1.5 names last word driver scratch KB",
+    "Relative offset is not CPU/GPU address;mask operation flags before widening",
+    "Driver scratch is a size request,not an owned allocation or resolved placement"
+  ],
+  "refusals": [
+    "Missing table",
+    "Any format/revision except1.5",
+    "Non-exact table length or legacy-image bounds",
+    "Undefined flag3",
+    "Firmware offset+extent past40-bit ceiling",
+    "Receiver metadata/derived byte inconsistency;no partial failed tail"
+  ],
+  "observed_export": {
+    "sha256": "8a80ea409536aa53d644857c8642184632a7b301252dfa266abd2dd5bc4e3558",
+    "bytes": 118784,
+    "table_offset": "0x9AF8",
+    "table_bytes": 12,
+    "revision": "1.5",
+    "raw_start": 0,
+    "firmware_kb": 0,
+    "driver_kb": 32,
+    "placement": "Unresolved;no free-VRAM/arena/ownership claim"
+  },
+  "physical_status": "V46 matched original-board declaration report and unchanged native/recovery regression passed;no scratch placement,allocation or independent output initialization qualification",
+  "physical_qualification": {
+    "image_sha256": "37b965c7e4f0bb9358b2432182f02a927253df94452c08d25cc224ebb829b36e",
+    "evidence": "build/rx570-memory-v46/hardware/validation.json",
+    "report_count": 3,
+    "active_sessions": 11,
+    "commands": 60,
+    "readable_graphical_checks": 4,
+    "readable_unassisted_reboots": 1,
+    "physical_scope": "Original1002:67DF EF/1458:2310/PhilipsDP;inherited operational mode/link/backing",
+    "new_gpu_authority": false
+  }
+}

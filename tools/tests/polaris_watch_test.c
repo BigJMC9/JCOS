@@ -36,6 +36,8 @@ bool serial_worker_call(SerialWorker *w,u32 op,u64 arg,bool *ok){
 void polaris_native_begin(const BootInfo *b){(void)b;++begins;phase=1;}
 void polaris_native_begin_vtotal(const BootInfo *b,u32 prefix){CHECK(b&&prefix<=3);++vtotal_begins;last_prefix=prefix;phase=1;}
 void polaris_native_begin_rescue_fault(const BootInfo *b,u32 prefix){CHECK(b&&prefix>=1&&prefix<=3);++rescue_fault_begins;last_prefix=prefix;phase=1;}
+static u32 dp_begins,dp_p,dp_r;
+void polaris_native_begin_dp(const BootInfo *b,u32 p,u32 r){CHECK(b&&p<=5&&r<=5&&!(p&&r));++dp_begins;dp_p=p;dp_r=r;phase=1;}
 bool polaris_native_launch(const BootInfo *b){CHECK(b);++launches;phase=launch_accept?1:0;return launch_accept;}
 bool polaris_native_restart(void){++restarts;return restart_accept;}
 void polaris_native_rescue(void){phase=2;}
@@ -107,5 +109,10 @@ int main(void){
  puts("PASS: retained restart worker,inactive/refused/accepted/armed guards,no replay or GPU operation;core doubles.");
  puts("PASS: normal native launch adapter,null/active/reservation/refusal/success/ambiguous-transport paths;one serialized callback,no replay,retained transport failure;no hardware.");
  puts("PASS: production watch adapter serialized ownership,delayed minimum/shell/role guards,cancel/no replay,no background console-probe path,active-begin refusal and stop/power cleanup,read-only collection preserves active/pending backend and reaps terminal worker without core polling;core/IPC doubles,no hardware.");
+ for(u32 p=0;p<=5;++p){
+  polaris_watch_begin_dp(&boot,p,0);CHECK(dp_p==p&&!dp_r);polaris_watch_finish();CHECK(!live->active);
+ }
+ for(u32 p=1;p<=5;++p){polaris_watch_begin_dp(&boot,0,p);CHECK(dp_r==p&&!dp_p);polaris_watch_finish();}
+ CHECK(dp_begins==11);polaris_watch_begin_dp(&boot,6,0);polaris_watch_begin_dp(&boot,0,6);polaris_watch_begin_dp(&boot,1,1);polaris_watch_begin_dp(0,0,0);CHECK(dp_begins==11);
  return 0;
 }

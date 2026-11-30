@@ -58,6 +58,7 @@ void polaris_rom_parse(const unsigned char *b,JcosU32 size,JcosU32 identity,Pola
  parsed.object_bytes=(unsigned short)object_bytes;parsed.format=1;parsed.revision=(unsigned char)rev;parsed.count=(unsigned char)count;
  polaris_rom_routes_parse(b,image_bytes,&parsed);
  polaris_rom_topology_parse(b,image_bytes,&parsed);
+ polaris_rom_memory_parse(b,image_bytes,&parsed);
  /* Explicit volatile byte stores avoid an implicit freestanding memcpy import. */
  volatile unsigned char *destination=(volatile unsigned char *)out;
  const unsigned char *source=(const unsigned char *)&parsed;
@@ -72,6 +73,7 @@ JcosU64 polaris_rom_query(const PolarisRomInfo *o,JcosU32 i){
  if(i==3)return o->image_bytes;
  if(i<POLARIS_ROM_DIRECTORY_QUERIES)return o->connectors[i-4];
  if(i>=POLARIS_ROM_QUERIES)return 0;
+ if(i>=POLARIS_ROM_MEMORY_BASE)return o->memory[i-POLARIS_ROM_MEMORY_BASE];
  if(i>=POLARIS_ROM_TOPOLOGY_BASE)return o->topology[(i-POLARIS_ROM_TOPOLOGY_BASE)/POLARIS_ROM_TOPOLOGY_WORDS][(i-POLARIS_ROM_TOPOLOGY_BASE)%POLARIS_ROM_TOPOLOGY_WORDS];
  JcosU32 connector=(i-POLARIS_ROM_DIRECTORY_QUERIES)/POLARIS_ROM_ROUTE_WORDS;
  JcosU32 field=(i-POLARIS_ROM_DIRECTORY_QUERIES)%POLARIS_ROM_ROUTE_WORDS;

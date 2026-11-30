@@ -1,4 +1,5 @@
 #include "test_registry.h"
+#include "scanout_memory_test.h"
 #include "display_lease_test.h"
 #include "polaris_native_test.h"
 #include "graphics_policy_test.h"
@@ -64,7 +65,7 @@
 #include "user_test_fixture.h"
 #include "vmm_reclaim_test.h"
 
-#define KERNEL_TEST_CAPACITY 64U
+#define KERNEL_TEST_CAPACITY 65U
 
 static KernelTest g_tests[KERNEL_TEST_CAPACITY];
 static u32 g_test_count;
@@ -106,6 +107,8 @@ static void kernel_test_set_deep_runs(const char *name, u32 runs) {
 static void kernel_test_registry_init(void) {
     if (g_test_registry_initialized) return;
     g_test_registry_initialized = true;
+    kernel_test_add("scanout-memory","offset allocator/exclusions, stale identities, pins and retained quarantine; no GPU IO",
+        KERNEL_TEST_ACCEPTANCE,scanout_memory_test_run,0);
     kernel_test_add_live("native-presentation","generation-bound normal GUI,app input and isolated presenter/compositor recovery",
         KERNEL_TEST_ACCEPTANCE,native_presentation_test_run,native_presentation_test_cleanup_run);
     kernel_test_add_live("graphics-worker","periodic independent work, actual Ring3 policy/driver failures and safe worker drain",

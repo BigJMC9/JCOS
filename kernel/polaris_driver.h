@@ -4,6 +4,7 @@
 #include "polaris_program.h"
 #include "polaris_profile.h"
 #include "polaris_vtotal_gate.h"
+#include "polaris_dp_gate.h"
 #include "polaris_native_protocol.h"
 typedef struct {
     PolarisSurfaceRuntime runtime;
@@ -16,6 +17,8 @@ typedef struct {
     bool program_attempted;
     bool retained_only;
     bool vtotal_attempted;
+    bool dp_attempted;
+    bool layout_ready;
 } PolarisDriver;
 /* Zero-initialized retained storage. Preload independent ELF/font/IPC/pages,
  * with a RO borrowed framebuffer; no allocation is needed to enable drawing. */
@@ -36,6 +39,7 @@ bool polaris_driver_vtotal(PolarisDriver *driver,const PolarisVtotalIo *io,
  * Returns false even if a nonconforming driver claims completion. */
 bool polaris_driver_rescue_vtotal_fault(PolarisDriver *driver,const PolarisVtotalIo *io,
     u32 fault_prefix,PolarisVtotalResult *out);
+bool polaris_driver_dp(PolarisDriver*,const PolarisDpIo*,u32 diagnostic_fault_prefix,PolarisDpResult*);
 bool polaris_driver_draw(PolarisDriver *driver);
 bool polaris_driver_ping(PolarisDriver *driver,u64 challenge);
 /* Private diagnostics: consume exactly one acknowledged fault/spin branch;

@@ -39,7 +39,7 @@ static bool program_borrowed_geometry(const ProgramBorrowedMappingSpec *mapping,
         mapping->physical_base ||
         mapping->size ||
         mapping->virtual_base ||
-        mapping->flags;
+        mapping->flags || mapping->backing;
 
     if (!present)
         return true;
@@ -73,6 +73,8 @@ static bool program_borrowed_geometry(const ProgramBorrowedMappingSpec *mapping,
 
     if (first_physical > ~0ULL - (span - 1ULL))
         return false;
+    if (mapping->backing && !scanout_memory_backing_allows(mapping->backing,
+            first_physical,span,(mapping->flags&VM_UNCACHED)!=0)) return false;
 
     *out_first_physical = first_physical;
     *out_page_count = (u32)page_count;
@@ -143,7 +145,7 @@ bool program_instance_needs_cleanup(const ProgramInstance *instance) {
     if (instance->process_created || instance->stack_frame_allocated || instance->stack_mapped ||
         instance->thread_created || instance->published || instance->unpublished_space ||
         instance->unpublished_stack || instance->unlinked_table || user_elf_needs_cleanup(&instance->image) ||
-        instance->readonly_page_count || instance->borrowed_page_count || instance->process.id ||
+        instance->readonly_page_count || instance->borrowed_page_count || instance->borrowed_lease.self || instance->process.id ||
         instance->process.initialized || instance->thread.id) return true;
     for (u32 i = 0; i < JCOS_PROGRAM_STARTUP_MAX_CAPABILITIES; ++i) {
         if (instance->startup_handles[i] != CAPABILITY_INVALID_HANDLE) return true;
@@ -160,6 +162,7 @@ bool program_borrowed_set_writable(ProgramInstance *p,u64 pid,bool writable) {
         p->thread.on_run_queue || !p->borrowed_page_count) goto done;
     AddressSpace *space=process_address_space(&p->process);
     if (!space || space->kernel) goto done;
+    if (p->borrowed_lease.self && !scanout_memory_cpu_valid(&p->borrowed_lease,pid)) goto done;
     /* Whole-range preflight precedes the first permission change. */
     for (u32 i=0;i<p->borrowed_page_count;++i) {
         frame_t frame; vm_flags_t flags;
@@ -271,6 +274,8 @@ static bool program_release(ProgramInstance *instance, bool force) {
         */
         instance->borrowed_page_count = index;
     }
+    if (instance->borrowed_lease.self &&
+        !scanout_memory_cpu_release(&instance->borrowed_lease,instance->process.id)) return false;
     if (instance->stack_mapped) {
         frame_t mapped = FRAME_INVALID;
         frame_t old = FRAME_INVALID;
@@ -374,6 +379,11 @@ static bool program_launch_locked(ProgramInstance *instance, const ProgramLaunch
 
         if (first_frame == FRAME_INVALID)
             goto fail;
+
+        if (spec->borrowed_mapping.backing && !scanout_memory_cpu_acquire(
+                spec->borrowed_mapping.backing,first_physical,(u64)page_count*VM_PAGE_SIZE,
+                (spec->borrowed_mapping.flags&VM_UNCACHED)!=0,instance->process.id,
+                &instance->borrowed_lease)) goto fail;
 
         instance->borrowed_virtual_base =
             spec->borrowed_mapping.virtual_base;

@@ -1,5 +1,9 @@
 #include "polaris_link_test.h"
 #include "display_probe_test.h"
+#include "polaris_memory_map_test.h"
+#include "polaris_reservation_test.h"
+#include "polaris_vm_test.h"
+#include "polaris_engine_test.h"
 #include "polaris_rom_test.h"
 #include "polaris_mmio_plan_test.h"
 
@@ -412,6 +416,10 @@ void display_probe_test_run(void) {
     bool mmio = polaris_mmio_plan_test();
     bool rom = polaris_rom_test();
     bool link = polaris_link_test();
+    bool memory_map = polaris_memory_map_test();
+    bool reservation = polaris_reservation_test();
+    bool vm = polaris_vm_test();
+    bool engine = polaris_engine_test();
     report("DISPLAY IDENTITY / 64-BIT BAR BOUNDS / UNKNOWN SIZES", identity);
     report("BOUNDED CAPABILITY PREFIXES / MALFORMED CHAINS REJECTED", caps);
     report("EXACT FIRMWARE PCI PROVENANCE / UNKNOWN OWNER REFUSED", provenance);
@@ -422,7 +430,12 @@ void display_probe_test_run(void) {
     report("EXACT DEVICE / SUBSYSTEM / CURRENT BAR BINDING", binding);
     report("BOUNDED EDID BASE BLOCK / CHECKSUM REFUSALS", edid);
     report("POLARIS BAR5 / COMPLETE RAW DESCRIPTOR / D0 / FOUR-PAGE PLAN", mmio);
+    report("POLARIS MEMORY SIZE / SPAN / APERTURE TRANSLATION / CHANGED-SAMPLE REFUSALS", memory_map);
+    report("POLARIS VGA / VIEWPORT / ROM EXCLUSIONS / UNOWNED CANDIDATE / NO PHYSICAL ALLOCATION", reservation);
+    report("POLARIS ENGINE SNAPSHOTS / HALT-IDLE FLAGS / NO COMPLETION AUTHORITY", engine);
+    report("POLARIS VM CONFIG / 16 BASES / STABLE BRACKETS / NO TABLE WALK", vm);
+    report("ATOM1.5 DRIVER ACCESS / THREE EXCLUSIONS / 256 PAGE-ORACLE CASES", reservation);
     terminal_writeln("MODEL AND INVENTORY CHECK ONLY; NO NATIVE HARDWARE QUALIFICATION.");
-    terminal_writeln(identity && caps && provenance && physical && resources && lists && queries && binding && edid && mmio && rom && link ?
+    terminal_writeln(identity && caps && provenance && physical && resources && lists && queries && binding && edid && mmio && rom && link && memory_map && reservation && vm && engine ?
         "DISPLAY PROBE QUALIFICATION TEST: PASS" : "DISPLAY PROBE QUALIFICATION TEST: FAILED");
 }

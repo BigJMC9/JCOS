@@ -2,6 +2,7 @@
 #define JA_OS_FRAMEBUFFER_H
 
 #include "types.h"
+#include "scanout_memory.h"
 
 typedef struct {
     /* Validated GOP byte range supplied by firmware. */
@@ -88,6 +89,10 @@ bool framebuffer_writers_idle(void);
 bool framebuffer_firmware_retire(void);
 /* Immutable boot descriptor, still available after retirement/replacement. */
 bool framebuffer_info(FramebufferInfo *out);
+/* Kernel-only permanent import of the checked CPU mapping span; no owned VRAM
+ * or GPU completion authority. The device pin survives all output generations. */
+ScanoutMemoryBacking *framebuffer_storage(void);
+bool framebuffer_storage_info(ScanoutMemoryView *out);
 u32 framebuffer_rgb(u8 r, u8 g, u8 b);
 void framebuffer_pixel(u32 x, u32 y, u32 color);
 void framebuffer_fill(u32 color);

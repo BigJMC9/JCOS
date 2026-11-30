@@ -19,6 +19,7 @@ static bool g_output_valid;
 static bool g_ready; /* Immutable boot metadata remains ready after retirement. */
 static FramebufferScanoutState g_scanout;
 static u32 g_kernel_writers;
+static ScanoutMemoryBacking g_storage;
 
 static u64 framebuffer_irq_save(void) {
     u64 flags;
@@ -231,12 +232,25 @@ bool framebuffer_init(const BootInfo *boot) {
     g_framebuffer.green_mask = boot->framebuffer_green_mask;
     g_framebuffer.blue_mask = boot->framebuffer_blue_mask;
     g_framebuffer.reserved_mask = boot->framebuffer_reserved_mask;
+    if (g_framebuffer.direct_map_safe && !scanout_memory_backing_init(&g_storage,
+            mapping_base,mapping_size,true)) g_framebuffer.direct_map_safe=false;
     g_ready = true;
     g_scanout = FRAMEBUFFER_SCANOUT_FIRMWARE;
     g_output = g_framebuffer;
     g_output_kind = FRAMEBUFFER_OUTPUT_FIRMWARE;
     g_output_valid = true;
     return true;
+}
+
+ScanoutMemoryBacking *framebuffer_storage(void) {
+    return g_ready && g_framebuffer.direct_map_safe && scanout_memory_backing_valid(&g_storage) ? &g_storage : 0;
+}
+bool framebuffer_storage_info(ScanoutMemoryView *out) {
+    if(!out)return false;
+    u64 flags=framebuffer_irq_save();
+    ScanoutMemoryBacking *b=framebuffer_storage();
+    bool ok=scanout_memory_lookup(b?&b->arena:0,b?b->block:0,out);
+    framebuffer_irq_restore(flags);return ok;
 }
 
 bool framebuffer_info(FramebufferInfo *out) {

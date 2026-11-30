@@ -9,6 +9,11 @@
 #include "polaris_timing_protocol.h"
 #include "polaris_vertical_protocol.h"
 #include "polaris_vtotal_protocol.h"
+#include "polaris_dp_protocol.h"
+#include "polaris_memory_map.h"
+#include "polaris_reservation.h"
+#include "polaris_vm.h"
+#include "polaris_engine.h"
 
 #define POLARIS_MMIO_PAGE_COUNT 4U
 #define POLARIS_MMIO_BINDING_CAPACITY 4U
@@ -39,8 +44,12 @@ typedef struct {
     PolarisMmioPlan plan;
     u32 mapped_pages;
     u32 link_mapped_pages;
+    u32 engine_mapped_pages;
     u32 active_holds;
     bool location_mapped;
+    bool memory_mapped;
+    bool reservation_mapped;
+    bool vm_mapped;
     bool child_pinned;
     bool access_pinned;
     bool prepared;
@@ -48,7 +57,9 @@ typedef struct {
     bool poisoned;
     bool supervised, rebind_enabled, recovery_armed;
     u32 rebind_next,vtotal_next;
-    bool vtotal_enabled;
+    bool vtotal_enabled,dp_enabled;
+    u32 dp_next,dp_stream_word;
+    bool dp_stream_valid;
     bool initialized;
 } PolarisMmioBinding;
 
@@ -90,6 +101,25 @@ bool polaris_mmio_prepare_location(PolarisMmioBinding *binding, const BootInfo *
 bool polaris_mmio_read_location_held(PolarisMmioHold *hold, u64 expected_hold_identity,
     Process *owner, PolarisLocationRegister field, u32 *out);
 
+/* Diagnostic-only optional RO/NX/UC size page. Mutually exclusive with native
+ * write admission and link capture. No raw register offsets or user mappings. */
+bool polaris_mmio_prepare_memory(PolarisMmioBinding*,const BootInfo*,Process*,u64);
+bool polaris_mmio_read_memory_held(PolarisMmioHold*,u64,Process*,PolarisMemoryField,u32*);
+/* Diagnostic-only page zero for D1VGA_CONTROL; viewport uses existing pipe0
+ * page. Memory preparation is required; link/native write admission is denied. */
+bool polaris_mmio_prepare_reservation(PolarisMmioBinding*,const BootInfo*,Process*,u64);
+bool polaris_mmio_read_reservation_held(PolarisMmioHold*,u64,Process*,u32,u32*);
+
+/* Read-only inherited VM configuration page. Requires memory preparation;
+ * exclusive with reservation/link/native admission. No table contents access. */
+bool polaris_mmio_prepare_vm(PolarisMmioBinding*,const BootInfo*,Process*,u64);
+bool polaris_mmio_read_vm_held(PolarisMmioHold*,u64,Process*,u32,u32*);
+
+/* Diagnostic-only four fixed RO pages;memory/VM preparation required. No
+ * writes, raw addresses or engine-stop/completion authority are exposed. */
+bool polaris_mmio_prepare_engine(PolarisMmioBinding*,const BootInfo*,Process*,u64);
+bool polaris_mmio_read_engine_held(PolarisMmioHold*,u64,Process*,u32,u32*);
+
 /* Three optional RO/NX/UC pages for fixed seven-backend/six-frontend DIG fields.
  * No hold during preparation. No device read until an exact retained hold. */
 bool polaris_mmio_prepare_links(PolarisMmioBinding *binding,const BootInfo *boot,
@@ -123,6 +153,8 @@ bool polaris_mmio_prepare(PolarisMmioBinding *binding, const BootInfo *boot,
     PciAssignment *assignment, Process *owner, CapabilityHandle assignment_handle);
 /* Restricted supervised retained-scanout lane. No userspace MMIO grant.
  * Kernel owns the assignment. Promote pipe0 DCP leaf only after retirement.
+ * Optional DP admission additionally promotes the exact profile DIG2 leaf;
+ * all other optional link pages stay RO. Mixed vertical/DP rounds are refused.
  * Exactly HIGH/LOW once per primary/recovery round, fixed recorded GPU base.
  * One recovery round uses existing pins while parent stays QUARANTINED. */
 bool polaris_mmio_prepare_supervised(PolarisMmioBinding *binding,const BootInfo *boot,
@@ -135,6 +167,10 @@ bool polaris_mmio_vtotal_write(PolarisMmioHold *hold,u64 identity,u32 field,u32 
 bool polaris_mmio_rebind_write(PolarisMmioHold *hold,u64 identity,PolarisDisplayRegister field,u32 value);
 /* Named display0..14,witness15..17,location18..19; fixed pipe0 only. */
 bool polaris_mmio_rebind_read(PolarisMmioHold *hold,u64 identity,u32 selector,u32 *out);
+
+bool polaris_mmio_enable_dp(PolarisMmioHold*,u64,const u32 snapshot[POLARIS_STREAM_VALUES]);
+bool polaris_mmio_dp_read(PolarisMmioHold*,u64,u32,u32*);
+bool polaris_mmio_dp_write(PolarisMmioHold*,u64,u32,u32);
 
 bool polaris_mmio_binding_valid(const PolarisMmioBinding *binding);
 bool polaris_mmio_binding_prepared(const PolarisMmioBinding *binding);

@@ -15,7 +15,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     suites = {
         "polaris-mmio": ["tools/tests/polaris_mmio_test.c", "kernel/polaris_mmio.c",
-            "kernel/display_probe.c", "kernel/tests/polaris_mmio_plan_test.c", "kernel/physmap.c"],
+            "kernel/display_probe.c", "kernel/tests/polaris_mmio_plan_test.c", "kernel/physmap.c", "kernel/polaris_engine.c", "kernel/polaris_vm.c", "kernel/polaris_memory_map.c"],
         "vmm-device": ["tools/tests/vmm_device_test.c", "kernel/vmm.c"],
         "polaris-live-controller": ["tools/tests/polaris_live_capture_test.c",
             "kernel/polaris_live_capture.c", "kernel/polaris_observation.c", "kernel/polaris_vram.c", "kernel/polaris_plane.c"],
@@ -34,6 +34,10 @@ def main():
         if name == "polaris-mmio":
             subprocess.run([str(exe), "poison"], check=True)
             subprocess.run([str(exe), "location-poison"], check=True)
+            subprocess.run([str(exe), "memory-poison"], check=True)
+            subprocess.run([str(exe), "reservation-poison"], check=True)
+            subprocess.run([str(exe), "vm-poison"], check=True)
+            for prefix in range(4):subprocess.run([str(exe), "engine-poison"+str(prefix)], check=True)
         if name == "polaris-live-controller":
             subprocess.run([str(exe), "pending-mode"], check=True)
             for case in range(1, 104):

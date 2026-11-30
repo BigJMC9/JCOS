@@ -18,12 +18,14 @@ typedef struct {
  JcosU64 connectors[POLARIS_ROM_CONNECTORS];
  PolarisRomRoute routes[POLARIS_ROM_CONNECTORS];
  JcosU64 topology[POLARIS_ROM_CONNECTORS][POLARIS_ROM_TOPOLOGY_WORDS];
+ JcosU64 memory[POLARIS_ROM_MEMORY_WORDS];
 } PolarisRomInfo;
 /* First uncompressed legacy PCI image only. Untrusted tables are data;
  * no command bytecode, register access, allocation, or firmware execution. */
 void polaris_rom_parse(const unsigned char *bytes,JcosU32 size,JcosU32 vendor_device,PolarisRomInfo *out);
 void polaris_rom_routes_parse(const unsigned char *bytes,JcosU32 image_bytes,PolarisRomInfo *info);
 void polaris_rom_topology_parse(const unsigned char *bytes,JcosU32 image_bytes,PolarisRomInfo *info);
+void polaris_rom_memory_parse(const unsigned char *bytes,JcosU32 image_bytes,PolarisRomInfo *info);
 JcosU64 polaris_rom_query(const PolarisRomInfo *info,JcosU32 index);
 /* Up to eight bytes from the process-owned RO copy;clears value on refusal. */
 int polaris_rom_read_bytes(const unsigned char *bytes,JcosU32 size,JcosU64 offset,JcosU32 count,JcosU64 *value);

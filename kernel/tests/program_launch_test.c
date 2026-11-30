@@ -41,6 +41,7 @@ static bool g_kernel_receive_cap;
 static bool g_command_grant_cap;
 static bool g_reply_grant_cap;
 static frame_t g_borrowed_frame = FRAME_INVALID;
+static ScanoutMemoryBacking g_borrowed_backing; /* RAM fixture only, never GPU storage. */
 
 typedef struct {
     u64 free_pages;
@@ -119,6 +120,7 @@ static bool cleanup_fixture(void) {
         if (!frame_free(g_borrowed_frame)) return false;
 
         g_borrowed_frame = FRAME_INVALID;
+        k_memset(&g_borrowed_backing,0,sizeof(g_borrowed_backing));
     }
 
     Process *kernel = process_kernel();
@@ -288,6 +290,7 @@ static bool borrowed_mapping_case(const ProgramLaunchSpec *base_spec, const Prog
 
     u64 physical = frame_to_phys(g_borrowed_frame);
     if (!physical) return false;
+    if (!scanout_memory_backing_init(&g_borrowed_backing,physical,VM_PAGE_SIZE,true)) return false;
 
     ProgramLaunchSpec mapped;
     k_memcpy(&mapped, base_spec, sizeof(mapped));
@@ -300,6 +303,7 @@ static bool borrowed_mapping_case(const ProgramLaunchSpec *base_spec, const Prog
     mapped.borrowed_mapping.size = PROGRAM_TEST_BORROWED_SIZE;
     mapped.borrowed_mapping.virtual_base = PROGRAM_TEST_BORROWED_BASE;
     mapped.borrowed_mapping.flags = VM_WRITE | VM_UNCACHED;
+    mapped.borrowed_mapping.backing = &g_borrowed_backing;
 
     /* Device/firmware mappings must never acquire executable authority. */
     ProgramLaunchSpec executable;
@@ -337,11 +341,50 @@ static bool borrowed_mapping_case(const ProgramLaunchSpec *base_spec, const Prog
 
     if (!physical_ok || !permissions_ok || !uncached) goto fail;
 
+    ScanoutMemoryView storage;
+    bool pinned=scanout_memory_cpu_valid(&g_program.borrowed_lease,g_program.process.id) &&
+        scanout_memory_lookup(&g_borrowed_backing.arena,g_borrowed_backing.block,&storage) &&
+        storage.cpu_pins==1 && storage.device_pins==1;
+    report("IMPORTED BACKING PINNED BEFORE PROGRAM PUBLICATION",pinned);
+    if(!pinned)goto fail;
+    u64 collision=g_program.image.pages[0].virtual_address;
+
+    /* Fail the exact unmap witness after the process is stopped. No pin may
+     * disappear while that PTE is still present. Restore only fixture metadata
+     * and retry the retained CPU cleanup, never a device operation. */
+    frame_t expected=g_program.borrowed_first_frame;
+    g_program.borrowed_first_frame=expected+1;
+    bool held=!program_terminate(&g_program) && program_instance_needs_cleanup(&g_program) &&
+        scanout_memory_cpu_valid(&g_program.borrowed_lease,g_program.process.id) &&
+        address_space_query_page(process_address_space(&g_program.process),PROGRAM_TEST_BORROWED_BASE,&mapped_frame,0) &&
+        mapped_frame==expected;
+    g_program.borrowed_first_frame=expected;
+    report("FAILED BORROWED UNMAP RETAINS CPU PIN AND EXACT PTE",held);
+    if(!held)goto fail;
+
     /* Program teardown owns the mapping, but explicitly does NOT own its backing physical frame. */
     bool terminated = program_terminate(&g_program) && !program_instance_needs_cleanup(&g_program);
     report("BORROWED MAP TEARDOWN", terminated);
 
     if (!terminated) return false;
+    bool unpinned=scanout_memory_lookup(&g_borrowed_backing.arena,g_borrowed_backing.block,&storage) &&
+        !storage.cpu_pins && storage.device_pins==1 &&
+        !scanout_memory_free(&g_borrowed_backing.arena,g_borrowed_backing.block);
+    report("VERIFIED UNMAP RELEASES CPU PIN; IMPORT AND DEVICE PIN RETAINED",unpinned);
+    if(!unpinned)goto fail;
+
+    ProgramLaunchSpec bad_cache;k_memcpy(&bad_cache,&mapped,sizeof(bad_cache));
+    bad_cache.borrowed_mapping.flags=VM_WRITE;
+    bool cache_refused=!program_launch(&g_program,&bad_cache) && !program_instance_needs_cleanup(&g_program);
+    report("BACKING CACHE MISMATCH REFUSED BEFORE LAUNCH",cache_refused);
+    if(!cache_refused)goto fail;
+    ProgramLaunchSpec collided;k_memcpy(&collided,&mapped,sizeof(collided));
+    collided.borrowed_mapping.virtual_base=collision;
+    bool rolled_back=!program_launch(&g_program,&collided) && !program_instance_needs_cleanup(&g_program) &&
+        scanout_memory_lookup(&g_borrowed_backing.arena,g_borrowed_backing.block,&storage) && !storage.cpu_pins &&
+        storage.device_pins==1 && baseline_matches(&borrowed_baseline);
+    report("FIRST BORROWED MAP FAILURE ROLLS BACK CPU PIN",rolled_back);
+    if(!rolled_back)goto fail;
 
     /*
      * Every ordinary program allocation should now be gone, while the one
@@ -354,6 +397,7 @@ static bool borrowed_mapping_case(const ProgramLaunchSpec *base_spec, const Prog
     if (!frame_free(g_borrowed_frame)) return false;
 
     g_borrowed_frame = FRAME_INVALID;
+    k_memset(&g_borrowed_backing,0,sizeof(g_borrowed_backing)); /* Synthetic RAM fixture only. */
     bool restored = baseline_matches(fixture);
 
     report("BORROWED FRAME OWNER RELEASE / BASELINE", restored);
@@ -370,6 +414,7 @@ fail:
         if (!frame_free(g_borrowed_frame)) return false;
 
         g_borrowed_frame = FRAME_INVALID;
+        k_memset(&g_borrowed_backing,0,sizeof(g_borrowed_backing));
     }
 
     return false;

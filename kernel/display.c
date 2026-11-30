@@ -116,6 +116,8 @@ static bool prepare_output(u64 output_identity, u64 user_virtual_base, ProgramBo
     mapping.size = info.size;
     mapping.virtual_base = user_virtual_base;
     mapping.flags = VM_WRITE | VM_UNCACHED;
+    mapping.backing = framebuffer_storage();
+    if (!mapping.backing) return false;
 
     u64 flags = display_irq_save();
     if (g_direct_state != DISPLAY_LEASE_KERNEL || !framebuffer_output_matches(output_identity) ||

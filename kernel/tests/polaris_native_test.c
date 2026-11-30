@@ -1,6 +1,7 @@
 #include "polaris_native_test.h"
 #include "polaris_profile_test.h"
 #include "polaris_vtotal_runtime_test.h"
+#include "polaris_dp_runtime_test.h"
 #include "polaris_driver.h"
 #include "pmm.h"
 #include "physmap.h"
@@ -120,7 +121,7 @@ void polaris_native_test_run(void) {
     report("SUPERVISOR-OWNED ASSIGNMENT / ORDINARY KERNEL CLAIM REFUSED (MODEL)",supervised);
     if (!supervised) goto fail;
     storage=pmm_alloc_pages(768);if (!storage) goto fail;
-    ProgramBorrowedMappingSpec m;
+    ProgramBorrowedMappingSpec m={0};
     m.physical_base=storage;m.size=0x300000;m.virtual_base=POLARIS_NATIVE_FB_VA;m.flags=0;
     PolarisPlaneWitness w;k_memset(&w,0,sizeof(w));w.values[0][1]=w.values[1][1]=0x20;w.values[0][2]=100;w.values[1][2]=110;
     for (u32 scenario=0;scenario<2;++scenario) {
@@ -134,6 +135,21 @@ void polaris_native_test_run(void) {
             frame==phys_to_frame(storage) && flags==VM_USER;
         report("INDEPENDENT PRIMARY/RESCUE ELF / PRIVATE STATE / RO RESERVED PAGES",ready);
         if (!ready) goto fail;
+        ready=primary.layout_ready && rescue.layout_ready &&
+            primary.runtime.layout.width==1024 && primary.runtime.layout.height==768 &&
+            primary.runtime.layout.stride_pixels==1024 && primary.runtime.layout.pixel_format==1 &&
+            primary.runtime.layout.required_bytes==0x300000 && rescue.runtime.layout.required_bytes==0x300000;
+        report("ACTUAL RING3 PRIMARY/RESCUE CHECKED LAYOUT ACK / BOUNDED BACKING",ready);if(!ready)goto fail;
+        IpcMessage layout_request,layout_reply;k_memset(&layout_request,0,sizeof(layout_request));layout_request.word_count=4;
+        layout_request.words[0]=POLARIS_NATIVE_HEADER(POLARIS_NATIVE_LAYOUT);
+        layout_request.words[1]=640ULL|(480ULL<<32);layout_request.words[2]=672;layout_request.words[3]=0x300000;
+        for(u32 role=0;role<2;++role){
+            PolarisDriver *d=role?&rescue:&primary;
+            if(!managed_service_call(&d->service,&d->connection,&layout_request,&layout_reply) ||
+               layout_reply.word_count!=4 || layout_reply.words[0]!=POLARIS_NATIVE_REPLY ||
+               layout_reply.words[1]!=d->connection.incarnation || layout_reply.words[2] || layout_reply.words[3])goto fail;
+        }
+        report("ACTUAL IMMUTABLE LAYOUT / LATE GEOMETRY CHANGE REFUSED IN BOTH DRIVERS",true);
         PolarisProgramPlan plan;
         bool planned=polaris_driver_plan(&primary,scenario*2+1,&w,&plan);
         report("ACTUAL RING3 FIVE-STEP PLAN / NO MMIO AUTHORITY",planned);if (!planned) goto fail;
@@ -246,7 +262,7 @@ void polaris_native_test_run(void) {
     retained=polaris_driver_ping(&primary,adopted+2);
     report("ACTUAL RETAINED DRIVER REJECTS DUPLICATE CONFIG EXECUTE DRAW / HEARTBEAT SURVIVES",retained);if(!retained)goto fail;
     if (!stop_all()) goto fail;
-    if(!polaris_vtotal_runtime_test())goto fail;
+    if(!polaris_vtotal_runtime_test() || !polaris_dp_runtime_test())goto fail;
     bool baseline=pages==pmm_stats().free_pages && processes==process_object_count() && spaces==address_space_object_count() &&
         objects==device_resource_object_count() && endpoints==endpoint_object_count();
     report("ALL PROCESSES/MAPPINGS/CAPS/PAGES RESTORED",baseline);if (!baseline) goto fail;

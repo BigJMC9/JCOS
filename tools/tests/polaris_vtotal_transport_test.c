@@ -71,15 +71,17 @@ bool ipc_send_blocking_for(Process *p,CapabilityHandle cap,const IpcMessage *r,u
  ++replies;return bad!=12;
 }
 int main(void){
- for(bad=0;bad<=22;++bad){
-  memset(&d,0,sizeof(d));d.process_id=200;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;
+ for(bad=0;bad<=23;++bad){
+  memset(&d,0,sizeof(d));d.layout_ready=true;d.process_id=200;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;
   memset(reg,0,sizeof(reg));d.role=1;d.program_attempted=true;
   ticks=0;index_=sends=receives=replies=reads=writes=frames=0;
   PolarisVtotalResult r;
   if(bad==16)d.vtotal_attempted=true;if(bad==17)d.retained_only=true;if(bad==18)d.program_attempted=false;
   PolarisVtotalIo io={0,io_admitted,io_read,io_write,io_wait};
+  if(bad==23)d.layout_ready=false;
   bool ok=polaris_driver_vtotal(&d,&io,0,&r);
   CHECK(ok==(bad==0)&&writes<=3);
+  if(bad==23)CHECK(!sends&&!receives&&!reads&&!writes);
   if(!bad)CHECK(r.complete&&r.reads==14&&r.write_attempts==3&&r.polls==1&&r.frame_delta==3&&receives==18&&replies==17);
   if(bad>=1&&bad<=6)CHECK(!reads&&!writes);
   if(bad==8)CHECK(writes==1&&r.write_attempts==1&&!r.complete);
@@ -92,7 +94,7 @@ int main(void){
  }
  for(diagnostic_prefix=1;diagnostic_prefix<=3;++diagnostic_prefix){
   for(diagnostic_tail=0;diagnostic_tail<4;++diagnostic_tail){
-   bad=0;memset(&d,0,sizeof(d));d.process_id=200;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;d.role=2;
+   bad=0;memset(&d,0,sizeof(d));d.layout_ready=true;d.process_id=200;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;d.role=2;
    reg[0]=reg[1]=1132;reg[2]=17;ticks=0;index_=sends=receives=replies=reads=writes=frames=0;
    PolarisVtotalIo io={0,io_admitted,io_read,io_write,io_wait};PolarisVtotalResult r;
    CHECK(!polaris_driver_rescue_vtotal_fault(&d,&io,diagnostic_prefix,&r));
@@ -102,22 +104,22 @@ int main(void){
    CHECK(!polaris_driver_vtotal(&d,&io,0,&r)&&!polaris_driver_rescue_vtotal_fault(&d,&io,diagnostic_prefix,&r)&&sent==sends&&recv==receives);
   }
   for(bad=1;bad<=6;++bad){
-   memset(&d,0,sizeof(d));d.process_id=200;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;d.role=2;
+   memset(&d,0,sizeof(d));d.layout_ready=true;d.process_id=200;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;d.role=2;
    reg[0]=reg[1]=1132;reg[2]=17;ticks=0;index_=sends=receives=replies=reads=writes=frames=0;
    PolarisVtotalIo io={0,io_admitted,io_read,io_write,io_wait};PolarisVtotalResult r;
    CHECK(!polaris_driver_rescue_vtotal_fault(&d,&io,diagnostic_prefix,&r)&&!reads&&!writes);
   }
  }
  diagnostic_prefix=1;diagnostic_tail=0;bad=0;
- for(unsigned guard=0;guard<9;++guard){
-  memset(&d,0,sizeof(d));d.process_id=200;d.role=2;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;
-  unsigned prefix=1;
+ for(unsigned guard=0;guard<10;++guard){
+  memset(&d,0,sizeof(d));d.layout_ready=true;d.process_id=200;d.role=2;d.connection.incarnation=51;d.connection.receive_handle=61;d.connection.send_handle=62;
+  unsigned prefix=1;if(guard==9)d.layout_ready=false;
   if(guard==0)prefix=0;if(guard==1)prefix=4;if(guard==2)d.role=1;if(guard==3)d.role=3;
   if(guard==4)d.program_attempted=true;if(guard==5)d.retained_only=true;if(guard==6)d.vtotal_attempted=true;if(guard==7)d.process_id=0;
   ticks=0;index_=sends=receives=replies=reads=writes=frames=0;PolarisVtotalIo io={0,io_admitted,io_read,io_write,io_wait};PolarisVtotalResult r;
   CHECK(!polaris_driver_rescue_vtotal_fault(&d,guard==8?0:&io,prefix,&r)&&!sends&&!receives&&!reads&&!writes);
  }
- puts("POLARIS RESCUE PREFIX TRANSPORT: PASS;all3prefixes x fault/continued-valid-IO/forged-completion/wait tails;18malformed-first-request refusals;9admission guards;noIOpastprefix/no completion/replay;no hardware.");
- puts("POLARIS VTOTAL TRANSPORT: PASS;production broker success plus22 envelope,partial-IO,deadline,identity,completion/readiness and no-replay cases;no hardware.");
+ puts("POLARIS RESCUE PREFIX TRANSPORT: PASS;all3prefixes x fault/continued-valid-IO/forged-completion/wait tails;18malformed-first-request refusals;10admission guards;noIOpastprefix/no completion/replay;no hardware.");
+ puts("POLARIS VTOTAL TRANSPORT: PASS;production broker success plus23 envelope,partial-IO,deadline,identity,completion/layout-readiness and no-replay cases;no hardware.");
  return 0;
 }

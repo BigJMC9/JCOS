@@ -39,7 +39,7 @@ static bool begin(u64 physical,u32 bytes,u32 identity){
  ManagedServiceSpec spec;spec.path="/bin/polarisrom.elf";
  spec.shutdown_message=POLARIS_ROM_HEADER(POLARIS_ROM_STOP);spec.shutdown_reply=POLARIS_ROM_REPLY;
  ManagedServiceLaunchExtras extras;k_memset(&extras,0,sizeof(extras));
- extras.borrowed_mapping=(ProgramBorrowedMappingSpec){physical,bytes,POLARIS_ROM_VA,0};
+ extras.borrowed_mapping=(ProgramBorrowedMappingSpec){physical,bytes,POLARIS_ROM_VA,0,0};
  extras.startup_argument_count=3;extras.startup_arguments[0]=POLARIS_ROM_VA;extras.startup_arguments[1]=bytes;extras.startup_arguments[2]=identity;
  extras.shutdown_request_word_count=4;extras.shutdown_request_words[0]=spec.shutdown_message;
  if(!managed_service_start_ex(&service,&spec,&extras))return false;
@@ -85,6 +85,15 @@ bool polaris_rom_inspect(u64 physical,u32 bytes,u32 identity,u64 values[POLARIS_
   good=query(POLARIS_ROM_QUERY,index,0,&values[index]);
   if(timer_ticks()-started>=admission)good=false;
  }
+ if(good && !(values[0]&0xFFFFU)){
+  for(u32 i=0;good && i<POLARIS_ROM_MEMORY_WORDS;++i){
+   if(timer_ticks()-started>=admission){good=false;break;}
+   good=query(POLARIS_ROM_QUERY,POLARIS_ROM_MEMORY_BASE+i,0,&values[POLARIS_ROM_MEMORY_BASE+i]);
+   if(timer_ticks()-started>=admission)good=false;
+  }
+  if(good)good=values[3]<=bytes &&
+   polaris_rom_memory_report_valid(&values[POLARIS_ROM_MEMORY_BASE],(u32)values[3]);
+ }
  /* No source RAM or service storage is reused if any teardown ledger remains. */
  bool stopped=stop();
  if(!good || !stopped){k_memset(values,0,POLARIS_ROM_QUERIES*sizeof(*values));return false;}
@@ -117,6 +126,16 @@ static bool selected_copy(const BootInfo *b){
      b->framebuffer_pci_subsystem==((u32)p.subsystem_vendor_id|((u32)p.subsystem_device_id<<16)))return true;
  }
  return false;
+}
+bool polaris_rom_memory_copy(const BootInfo *b,u64 out[POLARIS_ROM_MEMORY_WORDS]){
+ if(!out)return false;k_memset(out,0,POLARIS_ROM_MEMORY_WORDS*sizeof(*out));
+ if(!selected_copy(b) || !polaris_rom_handoff_valid(b))return false;
+ u64 values[POLARIS_ROM_QUERIES];
+ if(!polaris_rom_inspect(b->framebuffer_rom_base,b->framebuffer_rom_size,b->framebuffer_pci_vendor_device,values) ||
+    (values[0]&65535U) || values[3]>b->framebuffer_rom_size ||
+    !polaris_rom_memory_report_valid(&values[POLARIS_ROM_MEMORY_BASE],(u32)values[3]) ||
+    (values[POLARIS_ROM_MEMORY_BASE]&65535U))return false;
+ k_memcpy(out,&values[POLARIS_ROM_MEMORY_BASE],POLARIS_ROM_MEMORY_WORDS*sizeof(*out));return true;
 }
 void polaris_rom_print_bytes(const BootInfo *b,u64 offset,u32 count){
  u8 bytes[POLARIS_ROM_BYTE_WINDOW];
@@ -193,6 +212,24 @@ void polaris_rom_print(const BootInfo *b){
   for(u32 f=1;f<POLARIS_ROM_TOPOLOGY_WORDS;++f){terminal_write(" TOPOLOGY FIELD ");terminal_write_u64(f);terminal_write(" VALUE=");terminal_write_hex(values[base+f]);terminal_putchar('\n');}
  }
  terminal_writeln("ROUTING DATA ONLY; ACTIVE PORT/ENCODER/AUX CHANNEL AND REGISTER ACCESS NOT QUALIFIED.");
+ if(!status){
+ const u64 *memory=&values[POLARIS_ROM_MEMORY_BASE];
+ terminal_writeln("ROM MEMORY INVENTORY V1; FIRMWARE DECLARATIONS ONLY.");
+ terminal_write("MEMORY STATUS=");terminal_write_u64(memory[0]&65535U);
+ if(!(memory[0]&65535U)){
+  terminal_write(" TABLE=");terminal_write_hex((memory[0]>>32)&65535U);
+  terminal_write(" BYTES=");terminal_write_u64(memory[0]>>48);terminal_writeln(" REVISION=1.5");
+  terminal_write("RAW START/FLAGS=");terminal_write_hex((u32)memory[1]);
+  terminal_write(" FIRMWARE KB=");terminal_write_u64((memory[1]>>32)&65535U);
+  terminal_write(" DRIVER KB=");terminal_write_u64(memory[1]>>48);terminal_putchar('\n');
+  terminal_write("VRAM-RELATIVE FIRMWARE OFFSET=");terminal_write_hex(memory[2]);
+  terminal_write(" BYTES=");terminal_write_hex(memory[3]);
+  terminal_write(" DRIVER SCRATCH BYTES=");terminal_write_hex(memory[4]);terminal_putchar('\n');
+  if(!memory[3])terminal_writeln("NO FIRMWARE BLOCK REQUESTED; DRIVER SCRATCH PLACEMENT UNRESOLVED.");
+  else terminal_writeln("DECLARED OFFSET ONLY; LIVE PLACEMENT AND OWNERSHIP NOT PROVEN.");
+ }else terminal_putchar('\n');
+ terminal_writeln("NO FREE-VRAM, OWNED-ARENA, ALLOCATION OR RELEASE AUTHORITY.");
+ }else terminal_writeln("ROM MEMORY INVENTORY UNAVAILABLE: ROM PARSER REFUSED.");
  terminal_writeln("KIND 1=DISPLAYPORT 2=HDMI-A 0=OTHER; FIRMWARE INVENTORY, NOT ACTIVE LINK PROOF.");
  terminal_writeln("READONLY/NX RING3 PARSER STOPPED; NO ROM BAR, TABLE EXECUTION OR SCANOUT CHANGE.");
 }

@@ -11,6 +11,11 @@
 #include "polaris_link.h"
 #include "polaris_watch.h"
 #include "polaris_rom.h"
+#include "polaris_memory_map.h"
+#include "polaris_reservation.h"
+#include "polaris_vm.h"
+#include "polaris_engine.h"
+#include "framebuffer.h"
 #include "pmm.h"
 #include "vmm.h"
 #include "address_space.h"
@@ -5700,6 +5705,14 @@ static void command_polaris_test(const char *args) {
     else if (k_streq(args,"policy spin-later")) polaris_watch_arm(3,true);
     else terminal_writeln("USAGE: polaris-test primary|rescue|policy fault|spin|spin-later|fault-later");
 }
+static void command_polaris_dp(const char *args){
+    if(!args || !*args){polaris_watch_begin_dp(g_boot,0,0);return;}
+    static const char *primary[5]={"fault1","fault2","fault3","fault4","fault5"};
+    static const char *rescue[5]={"rescue-fault1","rescue-fault2","rescue-fault3","rescue-fault4","rescue-fault5"};
+    for(u32 i=0;i<5;++i){if(k_streq(args,primary[i])){polaris_watch_begin_dp(g_boot,i+1,0);return;}
+        if(k_streq(args,rescue[i])){polaris_watch_begin_dp(g_boot,0,i+1);return;}}
+    terminal_writeln("USAGE: polaris-dp [fault1..fault5|rescue-fault1..rescue-fault5]");
+}
 static void command_polaris_vtotal(const char *args){
     if(!args || !*args)polaris_watch_begin_vtotal(g_boot,0);
     else if(k_streq(args,"fault1"))polaris_watch_begin_vtotal(g_boot,1);
@@ -5711,6 +5724,16 @@ static void command_polaris_vtotal(const char *args){
     else terminal_writeln("USAGE: polaris-vtotal [fault1|fault2|fault3|rescue-fault1|rescue-fault2|rescue-fault3]");
 }
 static void command_polaris_stream(void) { polaris_stream_capture_run(g_boot); }
+static void command_polaris_memory(void) { polaris_memory_map_capture(g_boot); }
+static void command_polaris_engine(const char *args) {
+    if(args && *args){terminal_writeln("USAGE: polaris-engine");return;}
+    polaris_engine_capture(g_boot);
+}
+static void command_polaris_vm(const char *args) {
+    if(args && *args){terminal_writeln("USAGE: polaris-vm");return;}
+    polaris_vm_capture(g_boot);
+}
+static void command_polaris_reserve(void) { polaris_reservation_capture(g_boot); }
 static void command_polaris_vertical(void) { polaris_vertical_capture_run(g_boot); }
 static void command_polaris_timing(void) { polaris_timing_capture_run(g_boot); }
 static void command_polaris_link(void) { polaris_link_capture_run(g_boot); }
@@ -5734,6 +5757,17 @@ static void command_display_rom_bytes(const char *arguments) {
 
 static void command_display_probe(void) {
     display_probe_print(g_boot);
+}
+static void command_display_storage(void) {
+    ScanoutMemoryView v;
+    if(!framebuffer_storage_info(&v)){
+        terminal_writeln("DISPLAY STORAGE: NO CHECKED IMPORTED BACKING.");return;
+    }
+    terminal_write("DISPLAY STORAGE: IMPORTED RETAINED ARENA=");terminal_write_u64(v.arena_id);
+    terminal_write(" BLOCK=");terminal_write_u64(v.id);terminal_write(" BYTES=");terminal_write_hex(v.bytes);
+    terminal_write(" CPU PINS=");terminal_write_u64(v.cpu_pins);
+    terminal_write(" DEVICE PINS=");terminal_write_u64(v.device_pins);terminal_putchar('\n');
+    terminal_writeln("CPU PINS END AFTER VERIFIED UNMAP; DEVICE PIN PERMANENT; NO FREE/REUSE OR GPU IO.");
 }
 
 static void command_pci(void) {
@@ -6673,8 +6707,13 @@ static void shell_registry_init(void) {
     shell_add_command("polaris-finish","polaris-finish","reclaim validated native diagnostic console",SHELL_GROUP_HARDWARE,command_polaris_finish,0,true);
     shell_add_command("polaris-test","polaris-test primary|rescue|policy fault|spin|spin-later|fault-later","explicit driver fault/spin; watchdog observes outcome",SHELL_GROUP_HARDWARE,0,command_polaris_test,true);
     shell_add_command("polaris-status","polaris-status","CPU-only graphics liveness and stage counters",SHELL_GROUP_HARDWARE,command_polaris_status,0,true);
+    shell_add_command("polaris-dp","polaris-dp [fault1..fault5|rescue-fault1..rescue-fault5]","bounded DP blank/unblank; exact inherited RX570 mode only",SHELL_GROUP_HARDWARE,0,command_polaris_dp,true);
     shell_add_command("polaris-vtotal","polaris-vtotal [fault1|fault2|fault3|rescue-fault1|rescue-fault2|rescue-fault3]","fixed vertical writes; explicit interrupted-primary or rescue diagnostics",SHELL_GROUP_HARDWARE,0,command_polaris_vtotal,true);
     shell_add_command("polaris-stream", "polaris-stream", "read-only DP stream/FIFO/update capture; shared one-attempt budget", SHELL_GROUP_HARDWARE, command_polaris_stream, 0, true);
+    shell_add_command("polaris-memory", "polaris-memory", "read-only VRAM size/aperture capture; shared one-attempt budget", SHELL_GROUP_HARDWARE, command_polaris_memory, 0, true);
+    shell_add_command("polaris-engine", "polaris-engine", "read-only CP/RLC/SDMA snapshots; no halt, reset or allocation", SHELL_GROUP_HARDWARE, 0, command_polaris_engine, true);
+    shell_add_command("polaris-vm", "polaris-vm", "read-only inherited VM configuration; no table walk or allocation", SHELL_GROUP_HARDWARE, 0, command_polaris_vm, true);
+    shell_add_command("polaris-reserve", "polaris-reserve", "read-only pre-OS exclusion/candidate plan; allocation refused", SHELL_GROUP_HARDWARE, command_polaris_reserve, 0, true);
     shell_add_command("polaris-vertical", "polaris-vertical", "read-only vertical-total preflight and Ring3 restoration plan",
         SHELL_GROUP_HARDWARE, command_polaris_vertical, 0, true);
     shell_add_command("polaris-timing", "polaris-timing", "explicit inherited CRTC0/FE2 timing capture; shared one-attempt budget",
@@ -6691,6 +6730,8 @@ static void shell_registry_init(void) {
         SHELL_GROUP_HARDWARE, 0, command_display_rom_bytes, true);
     shell_add_command("displayprobe", "displayprobe", "read-only display PCI/GOP inventory; no native takeover",
         SHELL_GROUP_HARDWARE, command_display_probe, 0, true);
+    shell_add_command("displaystorage", "displaystorage", "show retained framebuffer backing and CPU/device pins; no GPU IO",
+        SHELL_GROUP_HARDWARE, command_display_storage, 0, true);
     shell_add_command("serialinfo", "serialinfo", "show COM1 settings and bounded transmit/drop counters",
         SHELL_GROUP_HARDWARE, command_serial_info, 0, true);
     shell_add_command("displayfirmware", "displayfirmware", "show all six copied firmware BAR queries and exact associations",

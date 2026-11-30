@@ -7,6 +7,7 @@
 #include "user_elf.h"
 #include "vfs.h"
 #include "../include/program_startup.h"
+#include "scanout_memory.h"
 
 struct ProcessExitQueue;
 
@@ -36,6 +37,9 @@ typedef struct {
     u64 size;
     u64 virtual_base;
     vm_flags_t flags;
+    /* Optional trusted retained import. Pins its page-rounded CPU span before
+     * the first PTE; teardown releases only after the final verified unmap. */
+    ScanoutMemoryBacking *backing;
 } ProgramBorrowedMappingSpec;
 
 typedef struct {
@@ -81,6 +85,7 @@ typedef struct {
     u64 borrowed_virtual_base;
     frame_t borrowed_first_frame;
     u32 borrowed_page_count;
+    ScanoutMemoryCpuLease borrowed_lease;
 } ProgramInstance;
 
 /*
