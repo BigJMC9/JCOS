@@ -38,7 +38,10 @@ bool polaris_driver_program(PolarisDriver *d,PolarisProgramPlan *p,
        !device_mmio_interrupts_enabled() || !scheduler_preemption_enabled())return false;
     d->program_attempted=true;
     PolarisProgramGate gate;
-    if(!polaris_program_gate_init(&gate,p))return false;
+    if(d->runtime.kind==POLARIS_SURFACE_DESCRIBED){
+        if(!polaris_surface_target_valid(&d->runtime) || p->gpu_address!=d->runtime.gpu_address ||
+           p->pipe!=d->runtime.pipe || p->crtc!=d->runtime.crtc_control || !polaris_program_gate_init_target(&gate,p))return false;
+    }else if(!polaris_program_gate_init(&gate,p))return false;
     Conversation c={d,timer_ticks(),timer_frequency()};
     IpcMessage q,r;k_memset(&q,0,sizeof(q));
     q.word_count=4;q.words[0]=POLARIS_NATIVE_HEADER(POLARIS_NATIVE_EXECUTE);q.words[1]=p->observation_id;
@@ -70,7 +73,7 @@ static bool vtotal_round(PolarisDriver *d,const PolarisVtotalIo *io,u32 fault,
     bool rescue_fault,PolarisVtotalResult *out) {
     if (!out) return false;
     k_memset(out,0,sizeof(*out));
-    if (!d || !d->layout_ready || !io || d->retained_only || d->vtotal_attempted || d->dp_attempted ||
+    if (!d || !d->layout_ready || !io || d->runtime.kind==POLARIS_SURFACE_DESCRIBED || d->retained_only || d->vtotal_attempted || d->dp_attempted ||
         (d->role!=1 && d->role!=2) ||
         (d->role==1 ? !d->program_attempted : d->program_attempted) ||
         fault>3 || (rescue_fault ? d->role!=2 || !fault : d->role==2 && fault) ||

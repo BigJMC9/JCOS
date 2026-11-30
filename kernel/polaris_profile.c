@@ -22,22 +22,38 @@ const PolarisHardwareProfile *polaris_profile_detect(const PciDevice *d,const Di
   i->subsystem_device_id!=p->board.subdevice)return 0;
  return p;
 }
+bool polaris_surface_target_init(const PolarisHardwareProfile *p,u64 cpu,u64 gpu,
+ u64 geometry,u64 pitch,u64 bytes,PolarisSurfaceRuntime *out){
+ if(!out)return false;k_memset(out,0,sizeof(*out));
+ if(!polaris_profile_valid(p) || !cpu || (cpu&0xFFFULL) || !bytes || (bytes&0xFFFULL) || bytes>~0ULL-cpu ||
+  !gpu || (gpu&255ULL) || gpu>=(1ULL<<40) || bytes>(1ULL<<40)-gpu)return false;
+ if(!jcos_scanout_layout_decode(geometry,pitch,bytes,&out->layout))return false;
+ out->profile=p;out->cpu_base=cpu;out->bytes=bytes;out->gpu_address=gpu;
+ out->pipe=p->pipeline.pipe;out->crtc_control=p->pipeline.crtc_control;out->kind=POLARIS_SURFACE_DESCRIBED;return true;
+}
+static bool original(const PolarisSurfaceRuntime *r){
+ return r->bytes==r->profile->surface.bytes && r->gpu_address==r->profile->surface.gpu_address &&
+  r->layout.width==r->profile->surface.width && r->layout.height==r->profile->surface.height &&
+  r->layout.stride_pixels==r->profile->surface.stride && r->layout.pixel_format==r->profile->surface.format;
+}
+bool polaris_surface_target_valid(const PolarisSurfaceRuntime *r){
+ return r && polaris_profile_valid(r->profile) && r->cpu_base && !(r->cpu_base&0xFFFULL) &&
+  r->bytes && !(r->bytes&0xFFFULL) && r->bytes<=~0ULL-r->cpu_base &&
+  r->gpu_address && !(r->gpu_address&255ULL) && r->gpu_address<(1ULL<<40) && r->bytes<=(1ULL<<40)-r->gpu_address &&
+  r->pipe==r->profile->pipeline.pipe && !r->reserved &&
+  r->crtc_control==r->profile->pipeline.crtc_control && jcos_scanout_layout_valid(&r->layout) &&
+  r->layout.backing_bytes==r->bytes &&
+  (r->kind==POLARIS_SURFACE_DESCRIBED || (r->kind==POLARIS_SURFACE_QUALIFIED && original(r)));
+}
 bool polaris_surface_runtime_init(const PolarisHardwareProfile *p,u64 cpu,u64 bytes,PolarisSurfaceRuntime *out){
  if(!out)return false;k_memset(out,0,sizeof(*out));
- if(!polaris_profile_valid(p) || (cpu&0xFFFULL) || bytes!=p->surface.bytes || bytes>~0ULL-cpu)return false;
- if(!jcos_scanout_layout_decode((u64)p->surface.width|((u64)p->surface.height<<32),
-    (u64)p->surface.stride|((u64)p->surface.format<<32),bytes,&out->layout))return false;
- out->profile=p;out->cpu_base=cpu;out->bytes=bytes;out->gpu_address=p->surface.gpu_address;
- out->pipe=p->pipeline.pipe;out->crtc_control=p->pipeline.crtc_control;return true;
+ if(!polaris_profile_valid(p) || bytes!=p->surface.bytes ||
+  !polaris_surface_target_init(p,cpu,p->surface.gpu_address,(u64)p->surface.width|((u64)p->surface.height<<32),
+   (u64)p->surface.stride|((u64)p->surface.format<<32),bytes,out))return false;
+ out->kind=POLARIS_SURFACE_QUALIFIED;return true;
 }
 bool polaris_surface_runtime_valid(const PolarisSurfaceRuntime *r){
- return r && polaris_profile_valid(r->profile) && !(r->cpu_base&0xFFFULL) &&
-  r->bytes==r->profile->surface.bytes && r->bytes<=~0ULL-r->cpu_base &&
-  r->gpu_address==r->profile->surface.gpu_address && r->pipe==r->profile->pipeline.pipe &&
-  r->crtc_control==r->profile->pipeline.crtc_control && jcos_scanout_layout_valid(&r->layout) &&
-  r->layout.width==r->profile->surface.width && r->layout.height==r->profile->surface.height &&
-  r->layout.stride_pixels==r->profile->surface.stride && r->layout.pixel_format==r->profile->surface.format &&
-  r->layout.backing_bytes==r->bytes;
+ return polaris_surface_target_valid(r) && r->kind==POLARIS_SURFACE_QUALIFIED;
 }
 bool polaris_display_runtime_init(const PolarisHardwareProfile *p,const FramebufferInfo *i,PolarisDisplayRuntime *out){
  if(!out)return false;k_memset(out,0,sizeof(*out));

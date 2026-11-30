@@ -91,5 +91,18 @@ int main(void){
    CHECK(!polaris_driver_program(&d,&p,&io,&r)&&sent==sends&&recv==receives);}
  }
  puts("PASS: production private broker success plus23 malformed,partial-IO,deadline,identity,completion/layout-readiness and no-replay cases;no hardware.");
+ for(unsigned n=0;n<8;++n){
+  bad=0;memset(&d,0,sizeof(d));d.layout_ready=true;d.process_id=200;d.connection.incarnation=51;
+  CHECK(polaris_surface_target_init(polaris_profile_qualified(),0x800000,0x1234567800ULL,640ULL|(480ULL<<32),672,0x140000,&d.runtime));
+  PolarisProgramPlan p=plan();p.gpu_address=d.runtime.gpu_address;
+  if(n==0)p.gpu_address+=256;if(n==1)p.pipe=1;if(n==2)++p.crtc;
+  if(n==3)d.runtime.reserved=1;if(n==4)++d.runtime.layout.required_bytes;
+  if(n==5)d.runtime.kind=POLARIS_SURFACE_QUALIFIED;if(n==6)++p.gpu_address;
+  if(n==7)p.values[0]^=1; /* Remaining plans still carry original-address recipe words;never a target grant. */
+  ticks=0;sends=receives=replies=reads=writes=0;PolarisProgramIo io={0,io_admitted,io_write,io_read,io_wait};PolarisProgramResult result;
+  CHECK(!polaris_driver_program(&d,&p,&io,&result)&&d.program_attempted&&!sends&&!receives&&!reads&&!writes);
+  CHECK(!polaris_driver_program(&d,&p,&io,&result)&&!sends&&!receives);
+ }
+ puts("PASS: eight staged target/runtime/recipe mismatches refused before IPC or effectors;attempt consumed;no replay.");
  return 0;
 }

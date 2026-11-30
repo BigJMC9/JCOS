@@ -415,3 +415,22 @@ GUI reconnection, rescue exception/serial-only containment and two readable
 unassisted reboots. This preserves the original profile and imported backing;
 no owned memory provider, complete ownership/completion boundary or independent
 display initialization is established. Those contracts remain the next gates.
+
+## Staged framebuffer targets
+
+[Staged target descriptions](POLARIS_TARGETS.md) separate variable software
+layouts/expected addresses from the original qualified physical target. The
+primary and rescue paths retain independent target copies and an immutable
+layout ACK; the broker constrains each request to the retained target. The
+physical MMIO gate still admits only the original compiled RX570 surface.
+Actual Ring3 RAM tests exercise different sizes, padded strides, byte orders
+and address words through primary failure and fresh rescue with pixel/guard
+oracles and full CPU cleanup. This is preparation for owned framebuffer storage;
+it creates no physical allocation, new mode or completion/reuse authority.
+V55 software validation passed:23host/13pinned audits/four QEMU;normal89/89,
+deep89/89/612. Matched original-board acceptance also passed: the four actual
+Ring3 RAM cases, native GUI, primary replacement, active-GUI primary hang/fresh
+rescue, GUI reconnection, rescue exception/serial containment and one readable
+unassisted reboot. Ten sessions/67 commands used 114 loads and four existing
+plane-address stores. See the target contract for the image, exact capture
+limits and evidence. Existing physical MMIO gates and admission are unchanged.

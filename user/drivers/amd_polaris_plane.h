@@ -8,4 +8,8 @@
 int polaris_plane_recipe_step(const PolarisDisplayObservation *observation,
     const PolarisPlaneWitness *witness, JcosU32 pipe, JcosU32 index,
     JcosU64 *out_tag, JcosU32 *out_value);
+/* Staged variable software layout; same five semantic operations and no GPU
+ * access. Physical profile/memory admission remains separately enforced. */
+int polaris_plane_recipe_target_step(const PolarisDisplayObservation*,const PolarisPlaneWitness*,
+    JcosU32 pipe,JcosU32 index,JcosU64 *out_tag,JcosU32 *out_value);
 #endif

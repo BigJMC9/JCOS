@@ -1405,3 +1405,48 @@ The final monitor is fresh stage0,power ready,CPU pins0/device pin1;COM7free.
 This qualifies selected observations and software-driver recovery on the original
 inherited setup. Engine stop/completion,owned VRAM,hardware GPU reset/hang
 recovery and UEFI-independent output initialization remain unqualified.
+
+## Variable framebuffer target regression
+
+[Staged targets](POLARIS_TARGETS.md) extend the existing profile/driver/broker/
+plane/layout host suites and `test polaris-native`. Four real Ring3 primary/
+rescue RAM cases vary geometry, pitch, byte order, backing extent and expected
+40-bit address. Counter-only effectors exercise the real bounded conversation;
+an independent pixel oracle checks clipped text, colors, padding, spare backing
+and guards. Primary fault/teardown must preserve the reserved rescue mapping;
+both CPU teardowns must precede RAM release and restore all resource baselines.
+
+The staged gate remains separate from the original fixed-address entry, and
+the physical MMIO gate is unchanged. Target/mapping mismatches fail before
+service launch; transport mismatches consume the attempt before effectors.
+The existing test registry and packet ABI stay unchanged. V55 software passed
+23host/13pinned audits/four QEMU runs,normal89/89 and deep89/89/612,with the
+new actual Ring3 RAM-target markers required in every run. All65 registry
+entries remain present;24/27 rootfs files and18/21ELFs matchV54. Only the
+primary,rescue and register-probe ELFs changed;all ELFs/kernel are relocation-free.
+Loader code,boot11/native6/ROM5 and physical MMIO admission are unchanged.
+Image SHA-256:84772bc4a97297329942b4d9274779bfbc9e2737ef33354f9e1e05affcf5612e.
+Evidence:build/rx570-target-v55/validation.json. The first kernel link exposed
+compiler-emitted libc copies for aggregate assignments;explicit freestanding
+copies fixed the link before the validated final image and four QEMU runs.
+Matched original-board acceptance passed on 2026-11-30. The four actual Ring3
+RAM targets passed on the Z390, including fault/rescue, pixel/padding/guards
+and full CPU resource restoration. Native GUI, healthy primary replacement,
+active-GUI primary hang/fresh rescue, GUI reconnection, rescue exception/serial
+containment, terminal CPU drain and a readable unassisted reboot passed.
+The operator confirmed NATIVE55, RSTART55, the blue rescue banner and RECON55.
+Evidence: `build/rx570-target-v55/hardware/validation.json`.
+
+Ten active sessions/67 commands captured 68,809 RX/785 TX bytes, with exact
+command spans; 13 additional captured GUI-notice bytes are identified separately.
+Passive boot capture contains 1,877 RX/zero TX bytes. Full initial loader output,
+inter-session gaps and USB image readback are excluded. Physical execution used
+114 register loads/four existing plane-address stores; the RAM-target cases used
+no GPU operations. All 1,762 software artifacts/634 source fingerprints matched
+after physical execution before four public evidence updates; the other 630
+source inputs remain unchanged. Code, register authority and boot11/native6/ROM5
+are unchanged. The final state is a fresh firmware monitor, stage0, power ready,
+CPU pins0/permanent device pin1; COM7 is free. These RAM tests do not qualify
+owned VRAM, new physical modes, hardware GPU reset/hang recovery, DMA isolation
+or device completion/reuse. Prior DP/vertical fault matrices were not repeated
+in this pass and retain their original image scope.

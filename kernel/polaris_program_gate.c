@@ -1,29 +1,33 @@
 #include "polaris_program_gate.h"
 #include "lib.h"
 enum {BEFORE=0,HIGH,LOW,POSTED,BASELINE,POLL,WAIT,DONE};
-bool polaris_program_gate_init(PolarisProgramGate *g,PolarisProgramPlan *p) {
+static bool init(PolarisProgramGate *g,PolarisProgramPlan *p,bool described) {
     if(!g)return false;
     k_memset(g,0,sizeof(*g));
     if(!p || p->consumed)return false;
     p->consumed=true;
-    if(p->pipe || p->gpu_address!=0xF400000000ULL || p->crtc!=0x80410311U)return false;
+    if(p->pipe || !p->gpu_address || (p->gpu_address&255ULL) || p->gpu_address>=(1ULL<<40) ||
+       (!described && p->gpu_address!=0xF400000000ULL) || p->crtc!=0x80410311U)return false;
     PolarisPlanePreview preview;
     if(!polaris_plane_preview_init(&preview,p->incarnation,p->observation_id,p->gpu_address,p->pipe,&p->witness))return false;
     for(u32 i=0;i<5;++i)
         if(!polaris_plane_preview_accept(&preview,p->incarnation,p->observation_id,p->tags[i],p->values[i]))return false;
     g->flip=p->witness.values[0][POLARIS_WITNESS_FLIP_CONTROL];
+    g->gpu_address=p->gpu_address;g->crtc=p->crtc;
     g->initialized=true;return true;
 }
-static bool read_valid(u32 f,u32 v,u32 flip,bool polling) {
+bool polaris_program_gate_init(PolarisProgramGate *g,PolarisProgramPlan *p){return init(g,p,false);}
+bool polaris_program_gate_init_target(PolarisProgramGate *g,PolarisProgramPlan *p){return init(g,p,true);}
+static bool read_valid(const PolarisProgramGate *g,u32 f,u32 v,bool polling) {
     const u32 taken=POLARIS_GRPH_MODE_UPDATE_TAKEN_MASK|POLARIS_GRPH_SURFACE_UPDATE_TAKEN_MASK;
     const u32 pending=POLARIS_GRPH_MODE_UPDATE_PENDING_MASK|POLARIS_GRPH_SURFACE_UPDATE_PENDING_MASK;
     if(v==~0U)return false;
     switch(f) {
-    case 0:return !v;
-    case 1:return v==0xF4U;
-    case 2:return v==0x80410311U;
+    case 0:return v==(u32)g->gpu_address;
+    case 1:return v==(u32)(g->gpu_address>>32);
+    case 2:return v==g->crtc;
     case 3:return !(v&~(taken|(polling?pending:0U)));
-    case 4:return v==flip;
+    case 4:return v==g->flip;
     case 5:return !(v&~POLARIS_CRTC_FRAME_COUNT_MASK);
     default:return false;
     }
@@ -40,7 +44,7 @@ bool polaris_program_gate_step(PolarisProgramGate *g,const PolarisProgramIo *io,
     if(g->state==HIGH || g->state==LOW) {
         expected_op=POLARIS_REBIND_WRITE;
         expected_field=g->state==HIGH?POLARIS_REG_PRIMARY_HIGH:POLARIS_REG_PRIMARY_LOW;
-        if(payload!=(g->state==HIGH?0xF4U:0U))goto fail;
+        if(payload!=(g->state==HIGH?(u32)(g->gpu_address>>32):(u32)g->gpu_address))goto fail;
     } else if(g->state==WAIT) {expected_op=POLARIS_REBIND_WAIT;expected_field=0;}
     else if(g->state==POSTED)expected_field=0;
     else if(g->state==BASELINE)expected_field=5;
@@ -60,7 +64,7 @@ bool polaris_program_gate_step(PolarisProgramGate *g,const PolarisProgramIo *io,
     u32 value=0;
     if(!io->read(io->context,(PolarisRebindRead)field,&value))goto fail;
     ++g->result.reads;
-    if(!read_valid(field,value,g->flip,g->state==POLL))goto fail;
+    if(!read_valid(g,field,value,g->state==POLL))goto fail;
     *out=value;
     if(g->state==BEFORE) {
         if(++g->field==6){g->state=HIGH;g->field=0;}

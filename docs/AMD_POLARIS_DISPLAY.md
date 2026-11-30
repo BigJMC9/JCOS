@@ -3529,3 +3529,22 @@ The complete run used 200 loads/four existing plane-address stores across
 13 sessions/95 commands. See [the qualified engine inventory](POLARIS_ENGINE.md)
 for raw observations, evidence and capture limits. No owned VRAM, engine stop,
 completion/free-space authority or UEFI-independent output setup is added.
+
+## Staged framebuffer target development
+
+[The target contract](POLARIS_TARGETS.md) now carries variable CPU backing,
+expected GPU address, geometry, stride and RGBX/BGRX layout through the Ring3
+primary/rescue paths. Described targets remain separate from the sole qualified
+physical configuration. Four actual Ring3 RAM cases exercise full pixel/padding/
+guard checks and fresh rescue after primary failure. The same-buffer address
+sequence remains bounded and independently validated; the physical MMIO gate
+still requires the original fixed address. No live VRAM provider, new physical
+mode or device completion/release is added. V55 software validation passed:
+23host/13pinned audits/four QEMU,normal89/89,deep89/89/612. Matched hardware
+acceptance passed on 2026-11-30: four actual Ring3 RAM targets, native GUI,
+primary replacement, active-GUI primary hang/fresh rescue, GUI reconnection,
+rescue exception/serial containment and a readable unassisted reboot. Ten
+sessions/67 commands used 114 loads and four existing plane-address stores;
+the new target tests performed no GPU operations. See the target contract and
+`build/rx570-target-v55/hardware/validation.json` for evidence and capture limits.
+Physical admission is unchanged; V54 evidence retains its original image scope.

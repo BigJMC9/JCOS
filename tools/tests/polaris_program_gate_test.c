@@ -8,11 +8,13 @@
 static u32 mode,bit;
 static int tamper=-1;
 static bool payload_bit;
+static u64 target_gpu=0xF400000000ULL;
+static bool described;
 typedef struct {PolarisProgramGate gate;u32 requests,reads,writes,waits,frame;bool denied;} Model;
 static Model m;
 static PolarisProgramPlan plan(void) {
  PolarisProgramPlan p;memset(&p,0,sizeof(p));
- p.incarnation=11;p.observation_id=13;p.gpu_address=0xF400000000ULL;p.crtc=0x80410311;
+ p.incarnation=11;p.observation_id=13;p.gpu_address=target_gpu;p.crtc=0x80410311;
  p.witness.values[0][1]=p.witness.values[1][1]=0x20;
  p.witness.values[0][2]=100;p.witness.values[1][2]=110;
  PolarisDisplayObservation o={0};o.surface_gpu_address=p.gpu_address;o.linear_span_bytes=0x300000;
@@ -24,8 +26,8 @@ static bool admitted(void *p){return !((Model*)p)->denied;}
 static bool read_io(void *p,PolarisRebindRead f,u32 *v) {
  Model *s=p;++s->reads;
  switch(f){
- case POLARIS_REBIND_LOW:*v=mode==5?1:0;break;
- case POLARIS_REBIND_HIGH:*v=0xF4;break;
+ case POLARIS_REBIND_LOW:*v=(u32)target_gpu^(mode==5?1U:0U);break;
+ case POLARIS_REBIND_HIGH:*v=(u32)(target_gpu>>32);break;
  case POLARIS_REBIND_CRTC:*v=0x80410311;break;
  case POLARIS_REBIND_UPDATE:*v=mode==1&&!s->waits&&s->writes?POLARIS_GRPH_SURFACE_UPDATE_PENDING_MASK:0;break;
  case POLARIS_REBIND_FLIP:*v=0x20;break;
@@ -37,7 +39,7 @@ static bool read_io(void *p,PolarisRebindRead f,u32 *v) {
  return true;
 }
 static bool write_io(void *p,PolarisDisplayRegister f,u32 v){
- Model *s=p;CHECK(s->writes<2 && f==(s->writes?POLARIS_REG_PRIMARY_LOW:POLARIS_REG_PRIMARY_HIGH) && v==(s->writes?0:0xF4));++s->writes;return true;
+ Model *s=p;CHECK(s->writes<2 && f==(s->writes?POLARIS_REG_PRIMARY_LOW:POLARIS_REG_PRIMARY_HIGH) && v==(s->writes?(u32)target_gpu:(u32)(target_gpu>>32)));++s->writes;return true;
 }
 static bool wait_io(void *p){++((Model*)p)->waits;return true;}
 static int exchange(void *p,JcosU32 operation,JcosU32 field,JcosU32 value,JcosU32 *out){
@@ -53,9 +55,9 @@ static int exchange(void *p,JcosU32 operation,JcosU32 field,JcosU32 value,JcosU3
 }
 static int run(void){
  memset(&m,0,sizeof(m));m.frame=mode==2?0xFFFFF9:100;
- PolarisProgramPlan p=plan();CHECK(polaris_program_gate_init(&m.gate,&p)&&p.consumed);
+ PolarisProgramPlan p=plan();CHECK((described?polaris_program_gate_init_target(&m.gate,&p):polaris_program_gate_init(&m.gate,&p))&&p.consumed);
  PolarisUserProgramIo io={&m,exchange};u32 delta=~0U;
- int ok=polaris_user_program(&io,0x20,&delta);
+ int ok=described?polaris_user_program_target(&io,target_gpu,0x20,&delta):polaris_user_program(&io,0x20,&delta);
  CHECK(m.writes<=2&&m.gate.result.write_attempts==m.writes&&m.gate.result.reads==m.reads);
  if(ok){CHECK(m.gate.result.complete&&delta==m.gate.result.frame_delta&&delta>=2&&delta<=512);
   u32 out=1;PolarisProgramIo k={&m,admitted,write_io,read_io,wait_io};unsigned before=m.reads;
@@ -74,5 +76,17 @@ int main(void){
   PolarisProgramGate g;CHECK(!polaris_program_gate_init(&g,&p)&&p.consumed);
  }
  puts("PASS: real Ring3 sequencer/independent kernel gate;pending/wrap/exhaustion and bad-state paths;2048 request-tag/payload bit refusals before IO;640 plan corruptions;no replay or device access.");
+ described=true;const u64 targets[]={0x1234567800ULL,0xF401000000ULL,0x1FFFFF0000ULL,0xABCDEF0000ULL};
+ for(unsigned n=0;n<4;++n){
+  target_gpu=targets[n];tamper=-1;mode=0;CHECK(run());
+  PolarisProgramPlan p=plan();PolarisProgramGate g;CHECK(!polaris_program_gate_init(&g,&p)&&p.consumed);
+  for(tamper=6;tamper<8;++tamper)for(bit=0;bit<64;++bit)for(unsigned which=0;which<2;++which){payload_bit=which!=0;CHECK(!run());}
+ }
+ tamper=-1;
+ for(unsigned n=0;n<4;++n){
+  PolarisProgramPlan p=plan();p.gpu_address=n==0?0:n==1?0x1234567801ULL:n==2?1ULL<<40:(1ULL<<40)-256;
+  PolarisProgramGate g;CHECK(!polaris_program_gate_init_target(&g,&p)&&p.consumed);
+ }
+ puts("PASS: four staged 40-bit target addresses,nonzero low/high words;1024 additional request corruptions refused;fixed physical entry still rejects every staged address;invalid address bounds refused;no IO authority.");
  return 0;
 }

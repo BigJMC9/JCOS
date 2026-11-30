@@ -10,7 +10,7 @@
 static int bad;
 static Process supervisor;
 static PolarisDriver d;
-static unsigned sends,calls,received,console_calls;
+static unsigned sends,calls,received,console_calls,starts;
 static u64 work=10,console_pid=31,console_inc=41,challenge;
 static bool busy=true;
 static bool adopting,reserving;
@@ -20,8 +20,8 @@ Process *process_kernel(void){return &supervisor;}
 bool timer_initialized(void){return bad!=20;}
 u32 timer_frequency(void){return bad==21 ? 0 : 100;}
 bool managed_service_start_ex(ManagedService *s,const ManagedServiceSpec *p,const ManagedServiceLaunchExtras *e){
- CHECK(reserving&&s==&d.service&&p->path&&e->startup_argument_count==2&&e->borrowed_mapping.size==0x300000);
- CHECK(e->startup_arguments[0]==0x23000000000ULL&&e->startup_arguments[1]==0xF400000000ULL);
+ CHECK(reserving&&s==&d.service&&p->path&&e->startup_argument_count==2&&e->borrowed_mapping.size==d.runtime.bytes&&e->borrowed_mapping.physical_base==d.runtime.cpu_base);
+ CHECK(e->startup_arguments[0]==0x23000000000ULL&&e->startup_arguments[1]==d.runtime.gpu_address);++starts;
  s->state=MANAGED_SERVICE_RUNNING;s->program.process.id=21;return true;
 }
 bool managed_service_connect_kernel(ManagedService *s,ManagedServiceConnection *c){
@@ -36,8 +36,8 @@ bool program_borrowed_set_writable(ProgramInstance *p,u64 pid,bool rw){CHECK(p==
 bool managed_service_call(ManagedService *s,const ManagedServiceConnection *c,const IpcMessage *q,IpcMessage *r){
  CHECK(s==&d.service&&c==&d.connection&&q->word_count==4);
  if(reserving&&q->words[0]==0x60000000FULL){
-  CHECK(!d.layout_ready&&q->words[1]==(1024ULL|(768ULL<<32))&&q->words[2]==(1024ULL|(1ULL<<32))&&q->words[3]==0x300000);
-  ++layout_calls;++calls;memset(r,0,sizeof(*r));r->word_count=4;r->words[0]=POLARIS_NATIVE_REPLY;r->words[1]=51;r->words[2]=15;r->words[3]=0x300000;
+  CHECK(!d.layout_ready&&q->words[1]==((u64)d.runtime.layout.width|((u64)d.runtime.layout.height<<32))&&q->words[2]==((u64)d.runtime.layout.stride_pixels|((u64)d.runtime.layout.pixel_format<<32))&&q->words[3]==d.runtime.bytes);
+  ++layout_calls;++calls;memset(r,0,sizeof(*r));r->word_count=4;r->words[0]=POLARIS_NATIVE_REPLY;r->words[1]=51;r->words[2]=15;r->words[3]=d.runtime.layout.required_bytes;
   if(bad==50)r->word_count=3;if(bad==51)r->words[0]^=1;if(bad==52)r->words[1]^=1;
   if(bad==53)r->words[2]^=1;if(bad==54)r->words[3]^=4096;return bad!=55;
  }
@@ -126,6 +126,29 @@ int main(void){
   if(scenario){CHECK(!polaris_driver_plan(&d,1,&witness,&plan)&&!polaris_driver_draw(&d)&&!polaris_driver_attach_retained(&d,123)&&calls==before);}
  }
  puts("PASS: actual kernel layout admission for both roles;six malformed/failed layout ACKs each;exact geometry/stride/format/bytes;failed readiness blocks plan/draw/adoption;no same-process retry.");
+ for(unsigned role=1;role<=2;++role)for(unsigned scenario=0;scenario<7;++scenario){
+  PolarisSurfaceRuntime target;CHECK(polaris_surface_target_init(polaris_profile_qualified(),0x800000,0x1234567800ULL,640ULL|(480ULL<<32),672,0x140000,&target));
+  mapping.physical_base=0x800000;mapping.size=0x140000;mapping.flags=0;
+  bad=scenario?49+(int)scenario:0;memset(&d,0,sizeof(d));calls=layout_calls=0;
+  CHECK(polaris_driver_reserve_target(&d,role,&target,&mapping)==!scenario);
+  CHECK(d.layout_ready==!scenario&&calls==2&&layout_calls==1&&d.runtime.kind==POLARIS_SURFACE_DESCRIBED);
+  target.cpu_base=0;target.gpu_address=0;target.layout.width=1;
+  CHECK(d.runtime.cpu_base==0x800000&&d.runtime.gpu_address==0x1234567800ULL&&d.runtime.layout.width==640);
+  unsigned before=calls;CHECK(!polaris_driver_reserve_target(&d,role,&target,&mapping)&&calls==before);
+  CHECK(!polaris_driver_attach_retained(&d,123)&&calls==before);
+ }
+ bad=0;
+ for(unsigned n=0;n<12;++n){
+  PolarisSurfaceRuntime target;CHECK(polaris_surface_target_init(polaris_profile_qualified(),0x800000,0x1234567800ULL,640ULL|(480ULL<<32),672,0x140000,&target));
+  mapping.physical_base=0x800000;mapping.size=0x140000;mapping.virtual_base=POLARIS_NATIVE_FB_VA;mapping.flags=0;memset(&d,0,sizeof(d));
+  if(n==0)++mapping.physical_base;if(n==1)mapping.size-=4096;if(n==2)++mapping.virtual_base;
+  if(n==3)mapping.flags=VM_WRITE;if(n==4)target.kind=POLARIS_SURFACE_QUALIFIED;
+  if(n==5)target.profile=(const PolarisHardwareProfile*)1;if(n==6)++target.gpu_address;
+  if(n==7)++target.layout.required_bytes;if(n==8)target.reserved=1;
+  if(n==9)d.service.state=MANAGED_SERVICE_RUNNING;
+  unsigned before=starts;CHECK(!polaris_driver_reserve_target(&d,n==10?0:n==11?3:1,&target,&mapping)&&starts==before);
+ }
+ puts("PASS: described targets copied before launch;variable address/geometry/pitch/format/backing for both roles;12 prelaunch refusals;14 exact or malformed ACK cases;retained physical entry refused;no GPU authority.");
  puts("PASS: actual heartbeat challenge/role/incarnation replies,12 forged/failed heartbeat cases,28 malformed/failed diagnostic ACK cases,no replay,missing timer/PID,exact independent console work and peer/identity/progress refusals; no hardware.");
  return 0;
 }

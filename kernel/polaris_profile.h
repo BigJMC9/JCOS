@@ -33,13 +33,21 @@ typedef struct {
  PolarisPipelineProfile pipeline;
  PolarisDpProfile dp;
 } PolarisHardwareProfile;
+typedef enum {
+ POLARIS_SURFACE_QUALIFIED=1,
+ /* Describes software inputs only; never admits a physical GPU operation. */
+ POLARIS_SURFACE_DESCRIBED=2
+} PolarisSurfaceKind;
 /* Checked CPU backing/layout for a driver reservation, including RAM fixtures.
  * Expected GPU address is not evidence of a live mapping or a VRAM allocation.
- * No ownership, assignment, DMA or write authority is created by this object. */
+ * No ownership, assignment, DMA or write authority is created by this object.
+ * QUALIFIED retains the original fixed shape/address admission. DESCRIBED
+ * permits variable CPU layouts and expected addresses for staged development;
+ * the physical path must continue requiring surface_runtime_valid(). */
 typedef struct {
  const PolarisHardwareProfile *profile;
  u64 cpu_base,bytes,gpu_address;
- u32 pipe,crtc_control;
+ u32 pipe,crtc_control,kind,reserved;
  JcosScanoutLayout layout;
 } PolarisSurfaceRuntime;
 /* Independently retained kernel observations; never borrowed from Ring3. */
@@ -58,5 +66,11 @@ bool polaris_profile_valid(const PolarisHardwareProfile *profile);
 const PolarisHardwareProfile *polaris_profile_detect(const PciDevice *device,const DisplayProbeInfo *info);
 bool polaris_surface_runtime_init(const PolarisHardwareProfile *profile,u64 cpu_base,u64 bytes,PolarisSurfaceRuntime *out);
 bool polaris_surface_runtime_valid(const PolarisSurfaceRuntime *runtime);
+/* Kernel-only description; no VRAM provider, physical mapping or new mode.
+ * Bytes must cover page-aligned backing, CPU/GPU ranges cannot wrap, and
+ * the GPU address is 256-byte aligned and fits the existing 40-bit format. */
+bool polaris_surface_target_init(const PolarisHardwareProfile*,u64 cpu_base,u64 gpu_address,
+ u64 geometry,u64 pitch_format,u64 bytes,PolarisSurfaceRuntime*);
+bool polaris_surface_target_valid(const PolarisSurfaceRuntime*);
 bool polaris_display_runtime_init(const PolarisHardwareProfile *profile,const FramebufferInfo *info,PolarisDisplayRuntime *out);
 #endif

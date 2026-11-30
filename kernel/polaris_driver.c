@@ -9,11 +9,14 @@ static bool call(PolarisDriver *d,u32 op,u64 a,u64 b,u64 c,IpcMessage *r) {
     return managed_service_call(&d->service,&d->connection,&q,r) && r->word_count==4 &&
         r->words[0]==POLARIS_NATIVE_REPLY && r->words[1]==d->connection.incarnation;
 }
-bool polaris_driver_reserve_profile(PolarisDriver *d,u32 role,const PolarisHardwareProfile *profile,const ProgramBorrowedMappingSpec *m) {
-    if (!d || !m || !polaris_profile_valid(profile) || (role!=1 && role!=2) || (m->flags && m->flags!=(vm_flags_t)VM_UNCACHED) ||
-        m->virtual_base!=POLARIS_NATIVE_FB_VA || m->size!=profile->surface.bytes ||
-        (m->physical_base&0xFFF) || managed_service_state(&d->service)!=MANAGED_SERVICE_STOPPED) return false;
-    if(!polaris_surface_runtime_init(profile,m->physical_base,m->size,&d->runtime))return false;
+static bool reserve(PolarisDriver *d,u32 role,const PolarisSurfaceRuntime *target,const ProgramBorrowedMappingSpec *m) {
+    if (!d || !m || !polaris_surface_target_valid(target) || (role!=1 && role!=2) || (m->flags && m->flags!=(vm_flags_t)VM_UNCACHED) ||
+        m->virtual_base!=POLARIS_NATIVE_FB_VA || m->size!=target->bytes || m->physical_base!=target->cpu_base ||
+        managed_service_state(&d->service)!=MANAGED_SERVICE_STOPPED) return false;
+    /* Retain a value copy before launch/RPC. Neither driver borrows the caller's
+     * target storage or the other driver's mutable state. */
+    PolarisSurfaceRuntime retained;k_memcpy(&retained,target,sizeof(retained));
+    k_memcpy(&d->runtime,&retained,sizeof(retained));
     ManagedServiceSpec s; s.path=role==1 ? "/bin/polarisnative.elf" : "/bin/polarisrescue.elf";
     s.shutdown_message=POLARIS_NATIVE_HEADER(POLARIS_NATIVE_STOP);s.shutdown_reply=POLARIS_NATIVE_REPLY;
     ManagedServiceLaunchExtras e; k_memset(&e,0,sizeof(e));
@@ -32,6 +35,14 @@ bool polaris_driver_reserve_profile(PolarisDriver *d,u32 role,const PolarisHardw
         reply.words[2]==POLARIS_NATIVE_LAYOUT && reply.words[3]==l->required_bytes;
     return d->layout_ready;
 }
+bool polaris_driver_reserve_profile(PolarisDriver *d,u32 role,const PolarisHardwareProfile *profile,const ProgramBorrowedMappingSpec *m) {
+    PolarisSurfaceRuntime target;
+    if(!m || !polaris_surface_runtime_init(profile,m->physical_base,m->size,&target))return false;
+    return reserve(d,role,&target,m);
+}
+bool polaris_driver_reserve_target(PolarisDriver *d,u32 role,const PolarisSurfaceRuntime *target,const ProgramBorrowedMappingSpec *m){
+    return target && target->kind==POLARIS_SURFACE_DESCRIBED && reserve(d,role,target,m);
+}
 bool polaris_driver_reserve(PolarisDriver *d,u32 role,const ProgramBorrowedMappingSpec *m){
     return polaris_driver_reserve_profile(d,role,polaris_profile_qualified(),m);
 }
@@ -48,7 +59,7 @@ bool polaris_driver_attach_retained(PolarisDriver *d,u64 output) {
 bool polaris_driver_plan(PolarisDriver *d,u64 id,const PolarisPlaneWitness *w,PolarisProgramPlan *p) {
     if (!p) return false;
     k_memset(p,0,sizeof(*p));
-    if (!d || !d->layout_ready || !polaris_surface_runtime_valid(&d->runtime) || d->retained_only || !id || !w || polaris_plane_blockers(w) || w->values[0][0] || w->values[1][0]) return false;
+    if (!d || !d->layout_ready || !polaris_surface_target_valid(&d->runtime) || d->retained_only || !id || !w || polaris_plane_blockers(w) || w->values[0][0] || w->values[1][0]) return false;
     IpcMessage r;
     if (!call(d,POLARIS_NATIVE_CONFIG,id,(u64)w->values[0][2]|((u64)w->values[1][2]<<32),w->values[0][1],&r) ||
         r.words[2]!=id || r.words[3]) return false;
@@ -65,7 +76,7 @@ bool polaris_driver_plan(PolarisDriver *d,u64 id,const PolarisPlaneWitness *w,Po
 }
 bool polaris_driver_draw(PolarisDriver *d) {
     IpcMessage r;
-    return d && d->layout_ready && polaris_surface_runtime_valid(&d->runtime) && !d->retained_only && call(d,POLARIS_NATIVE_DRAW,d->role,0,0,&r) && r.words[2]==d->role && !r.words[3];
+    return d && d->layout_ready && polaris_surface_target_valid(&d->runtime) && !d->retained_only && call(d,POLARIS_NATIVE_DRAW,d->role,0,0,&r) && r.words[2]==d->role && !r.words[3];
 }
 bool polaris_driver_stop(PolarisDriver *d) {
     if (!d) return false;

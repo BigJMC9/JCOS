@@ -25,6 +25,11 @@ typedef struct {
 bool polaris_driver_reserve(PolarisDriver *driver,u32 role,const ProgramBorrowedMappingSpec *readonly_mapping);
 /* Kernel-selected compiled profile only; not a userspace-supplied descriptor. */
 bool polaris_driver_reserve_profile(PolarisDriver *driver,u32 role,const PolarisHardwareProfile *profile,const ProgramBorrowedMappingSpec *readonly_mapping);
+/* Stage an immutable described target in a fresh process. The mapping must
+ * exactly match its checked CPU backing. This creates CPU service resources
+ * only; the physical MMIO gate still admits solely the original fixed target.
+ * No physical caller uses this entry until its ownership/mode is qualified. */
+bool polaris_driver_reserve_target(PolarisDriver*,u32 role,const PolarisSurfaceRuntime*,const ProgramBorrowedMappingSpec*);
 /* Consume before RPC;enforce the complete borrowed range RO before adoption. */
 bool polaris_driver_attach_retained(PolarisDriver *driver,u64 output_identity);
 bool polaris_driver_plan(PolarisDriver *driver,u64 observation_id,const PolarisPlaneWitness *witness,PolarisProgramPlan *out);

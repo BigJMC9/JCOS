@@ -7,4 +7,7 @@ typedef struct {
 } PolarisUserProgramIo;
 /* Driver-side vendor sequence; the kernel independently constrains every IO. */
 int polaris_user_program(const PolarisUserProgramIo *io,JcosU32 flip,JcosU32 *frame_delta);
+/* Expected target comes from immutable startup configuration. This describes
+ * the same-buffer address sequence, never a caller-selected register grant. */
+int polaris_user_program_target(const PolarisUserProgramIo*,JcosU64 gpu_address,JcosU32 flip,JcosU32 *frame_delta);
 #endif

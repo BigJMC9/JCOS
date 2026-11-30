@@ -205,7 +205,7 @@ $(USER_DISPLAY_SERVICE): $(BUILD)/user_crt0_startup.o \
 $(BUILD)/user_amd_polaris_reader.o: user/drivers/amd_polaris_reader.c user/drivers/amd_polaris_display.h include/amd_polaris_registers.h include/device_register_abi.h include/user_abi.h user/lib/syscall.h | $(BUILD)
 	$(CLANG) $(USER_CFLAGS) -c $< -o $@
 
-$(BUILD)/user_amd_polaris_plane.o: user/drivers/amd_polaris_plane.c user/drivers/amd_polaris_plane.h user/drivers/amd_polaris_display.h include/polaris_plane_protocol.h include/amd_polaris_registers.h include/user_abi.h | $(BUILD)
+$(BUILD)/user_amd_polaris_plane.o: user/drivers/amd_polaris_plane.c user/drivers/amd_polaris_plane.h user/drivers/amd_polaris_display.h include/polaris_plane_protocol.h include/amd_polaris_registers.h include/user_abi.h include/scanout_layout.h | $(BUILD)
 	$(CLANG) $(USER_CFLAGS) -c $< -o $@
 
 $(BUILD)/user_amd_polaris_link.o: user/drivers/amd_polaris_link.c user/drivers/amd_polaris_link.h include/polaris_link_protocol.h include/amd_polaris_registers.h | $(BUILD)

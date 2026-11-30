@@ -10,5 +10,5 @@ for name,files in [
  ('polaris-vtotal-transport',['tools/tests/polaris_vtotal_transport_test.c','kernel/polaris_broker.c','kernel/polaris_program_gate.c','kernel/polaris_vtotal_gate.c']),
 ]:
  exe=out/(name+('.exe' if os.name=='nt' else ''))
- subprocess.run(common+files+['kernel/polaris_plane.c','user/drivers/amd_polaris_plane.c','kernel/lib.c','-o',str(exe)],cwd=root,check=True)
+ subprocess.run(common+files+['kernel/polaris_profile.c','kernel/polaris_plane.c','user/drivers/amd_polaris_plane.c','kernel/lib.c','-o',str(exe)],cwd=root,check=True)
  subprocess.run([str(exe)],cwd=root,check=True)

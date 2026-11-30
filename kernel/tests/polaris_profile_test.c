@@ -2,6 +2,52 @@
 #include "polaris_profile.h"
 #include "lib.h"
 static bool zero(const void *p,u32 size){const u8 *b=p;for(u32 i=0;i<size;++i)if(b[i])return false;return true;}
+bool polaris_surface_target_test(void){
+ const PolarisHardwareProfile *p=polaris_profile_qualified();
+ PolarisSurfaceRuntime r;
+ const u32 layouts[][4]={{640,480,672,0},{800,600,832,1},{1024,768,1024,1},{17,9,32,0}};
+ const u64 addresses[]={0x1234567800ULL,0xF401000000ULL,0x1FFFFF0000ULL,0xABCDEF0000ULL};
+ for(u32 n=0;n<ARRAY_COUNT(layouts);++n){
+  u64 required=(u64)layouts[n][2]*layouts[n][1]*4;
+  u64 bytes=(required+8191ULL)&~4095ULL;
+  if(!polaris_surface_target_init(p,0x200000,addresses[n],(u64)layouts[n][0]|((u64)layouts[n][1]<<32),
+   (u64)layouts[n][2]|((u64)layouts[n][3]<<32),bytes,&r) || !polaris_surface_target_valid(&r) ||
+   polaris_surface_runtime_valid(&r) || r.kind!=POLARIS_SURFACE_DESCRIBED || r.bytes!=bytes ||
+   r.gpu_address!=addresses[n] || r.layout.required_bytes!=required)return false;
+  r.kind=POLARIS_SURFACE_QUALIFIED;
+  if(polaris_surface_target_valid(&r))return false; /* A discriminator cannot qualify a new shape/address. */
+ }
+ /* Even the original address/shape described by the staged constructor is not
+  * a physical admission object. Only the fixed constructor makes that kind. */
+ if(!polaris_surface_target_init(p,0x200000,p->surface.gpu_address,1024ULL|(768ULL<<32),1024ULL|(1ULL<<32),
+  0x300000,&r) || polaris_surface_runtime_valid(&r))return false;
+ for(u32 n=0;n<22;++n){
+  u64 cpu=0x200000,gpu=0xF401000000ULL,geometry=640ULL|(480ULL<<32),pitch=672,bytes=0x140000;
+  const PolarisHardwareProfile *profile=p;
+  if(n==0)cpu=0;if(n==1)++cpu;if(n==2)cpu=0xFFFFFFFFFFFFF000ULL;
+  if(n==3)gpu=0;if(n==4)++gpu;if(n==5)gpu=1ULL<<40;if(n==6)gpu=(1ULL<<40)-256;
+  if(n==7)bytes=0;if(n==8)++bytes;if(n==9)bytes=4096;if(n==10)bytes=JCOS_SCANOUT_MAX_BYTES+4096;
+  if(n==11)geometry=0;if(n==12)geometry=640;if(n==13)geometry=16385ULL|(1ULL<<32);
+  if(n==14)pitch=639;if(n==15)pitch=65537;if(n==16)pitch=672ULL|(2ULL<<32);
+  if(n==17)profile=0;if(n==18)profile=(const PolarisHardwareProfile*)1;
+  PolarisHardwareProfile forged;k_memcpy(&forged,p,sizeof(forged));if(n==19)profile=&forged;
+  if(n==20)geometry=1ULL|(16385ULL<<32);if(n==21)pitch=~0ULL;
+  k_memset(&r,0xA5,sizeof(r));
+  if(polaris_surface_target_init(profile,cpu,gpu,geometry,pitch,bytes,&r) || !zero(&r,sizeof(r)))return false;
+ }
+ if(!polaris_surface_target_init(p,0x200000,(1ULL<<40)-4096,1ULL|(1ULL<<32),1,4096,&r) ||
+  !polaris_surface_target_valid(&r))return false;
+ for(u32 n=0;n<13;++n){
+  PolarisSurfaceRuntime changed;k_memcpy(&changed,&r,sizeof(changed));
+  if(n==0)changed.profile=(const PolarisHardwareProfile*)1;if(n==1)changed.kind=0;if(n==2)changed.kind=3;
+  if(n==3)changed.reserved=1;if(n==4)++changed.cpu_base;if(n==5)++changed.gpu_address;
+  if(n==6)++changed.bytes;if(n==7)++changed.pipe;if(n==8)++changed.crtc_control;
+  if(n==9)++changed.layout.required_bytes;if(n==10)++changed.layout.backing_bytes;
+  if(n==11)changed.layout.pixel_format=2;if(n==12)changed.layout.stride_pixels=0;
+  if(polaris_surface_target_valid(&changed))return false;
+ }
+ return !polaris_surface_target_valid(0) && !polaris_surface_target_init(p,0x200000,0x100000000ULL,1,1,4096,0);
+}
 bool polaris_profile_test(void){
  const PolarisHardwareProfile *p=polaris_profile_qualified();
  /* Independent regression constants from the accepted physical target; these
@@ -71,5 +117,5 @@ bool polaris_profile_test(void){
   if(polaris_surface_runtime_valid(&changed))return false;
  }
  return !polaris_surface_runtime_valid(0) && !polaris_display_runtime_init(p,0,&r) && zero(&r,sizeof(r)) &&
-  !polaris_surface_runtime_init(p,0x50000000,0x300000,0) && !polaris_display_runtime_init(p,&f,0);
+  !polaris_surface_runtime_init(p,0x50000000,0x300000,0) && !polaris_display_runtime_init(p,&f,0) && polaris_surface_target_test();
 }
