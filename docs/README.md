@@ -13,6 +13,7 @@ the entry point for building and running JCOS.
 | [AMD Polaris display](AMD_POLARIS_DISPLAY.md) | Userspace DCE decoding, finite protected capture, BAR5 preparation and physical qualification boundary. |
 | [Graphics recovery](GRAPHICS_RECOVERY.md) | Conditional firmware recovery, required native rescue and independent serial/reboot acceptance. |
 | [Console capture](CONSOLE_CAPTURE.md) | Host serial file capture, QEMU logs, UART counters and storage limits. |
+| [Developer COM1 updates](SERIAL_UPDATE.md) | Whole-image patch inputs, compact baselines, transport retries, verified A/B slots, limitations and future work. |
 | [Testing](TESTING.md) | Diagnostic commands, aggregate/deep runs, hardware checks and evidence capture. |
 | [USB host support profile](USB_HOST_V1.md) | Supported xHCI keyboard topology, diagnostics and limits. |
 | [Versioning](VERSIONING.md) | Public release labels, unreleased source references and interface compatibility. |

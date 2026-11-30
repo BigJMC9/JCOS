@@ -1,6 +1,7 @@
 #include "display_inventory.h"
 #include "uefi.h"
 #include "elf.h"
+#include "serial_update.h"
 
 static EFI_GUID LOADED_IMAGE_GUID = {0x5B1B31A1,0x9562,0x11D2,{0x8E,0x3F,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
 static EFI_GUID SIMPLE_FS_GUID    = {0x964E5B22,0x6459,0x11D2,{0x8E,0x39,0x00,0xA0,0xC9,0x69,0x72,0x3B}};
@@ -25,6 +26,8 @@ static CHAR16 MSG_NO_ACPI[] = {'W','a','r','n','i','n','g',':',' ','A','C','P','
 static CHAR16 MSG_FAIL[]  = {'B','o','o','t',' ','f','a','i','l','e','d',':',' ',0};
 static CHAR16 KERNEL_PATH[] = {'\\','K','E','R','N','E','L','.','E','L','F',0};
 static CHAR16 ROOTFS_PATH[] = {'\\','R','O','O','T','F','S','.','T','A','R',0};
+static CHAR16 *g_kernel_path = KERNEL_PATH;
+static CHAR16 *g_rootfs_path = ROOTFS_PATH;
 static CHAR16 MSG_ROOTFS[] = {
     'L','o','a','d','i','n','g',' ',
     'R','O','O','T','F','S','.','T','A','R',
@@ -152,7 +155,7 @@ static EFI_STATUS load_kernel_elf(EFI_HANDLE image, LoadedKernel *out) {
 
     void *file = 0;
     u64 file_size = 0;
-    EFI_STATUS status = read_entire_file(image, KERNEL_PATH, &file, &file_size);
+    EFI_STATUS status = read_entire_file(image, g_kernel_path, &file, &file_size);
     if (EFI_ERROR(status)) return status;
     if (file_size < sizeof(Elf64_Ehdr)) { g_bs->FreePool(file); return EFI_UNSUPPORTED;}
     Elf64_Ehdr *header = (Elf64_Ehdr *)file;
@@ -285,7 +288,7 @@ static EFI_STATUS load_rootfs(EFI_HANDLE image, BootInfo *boot) {
 
     EFI_STATUS status = read_entire_file(
         image,
-        ROOTFS_PATH,
+        g_rootfs_path,
         &data,
         &size
     );
@@ -423,10 +426,12 @@ EFI_STATUS EFIAPI efi_main(EFI_HANDLE image, EFI_SYSTEM_TABLE *system_table) {
     g_bs = system_table->BootServices;
     if (system_table->ConOut) system_table->ConOut->ClearScreen(system_table->ConOut);
     text(MSG_START);
+    EFI_STATUS status = jup_prepare(image, system_table, &g_kernel_path, &g_rootfs_path);
+    if (EFI_ERROR(status)) return fail(status);
     text(MSG_LOAD);
 
     LoadedKernel kernel;
-    EFI_STATUS status = load_kernel_elf(image, &kernel);
+    status = load_kernel_elf(image, &kernel);
     if (EFI_ERROR(status)) return fail(status);
 
     g_boot_info.magic = BOOT_INFO_MAGIC;

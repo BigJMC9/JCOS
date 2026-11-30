@@ -66,7 +66,7 @@ try {
     if ($PSCmdlet.ParameterSetName -eq 'Serial') {
         $serialPort = New-Object System.IO.Ports.SerialPort
         $serialPort.PortName = $Port
-        $serialPort.BaudRate = 38400
+        $serialPort.BaudRate = 115200
         $serialPort.DataBits = 8
         $serialPort.Parity = [IO.Ports.Parity]::None
         $serialPort.StopBits = [IO.Ports.StopBits]::One
@@ -77,7 +77,7 @@ try {
         $serialPort.DtrEnable = $true
         $serialPort.RtsEnable = $true
         $serialPort.Open()
-        $endpoint = "$Port at 38400 8N1, no flow control"
+        $endpoint = "$Port at 115200 8N1, no flow control"
     } else {
         $tcpClient = New-Object Net.Sockets.TcpClient
         $tcpClient.Connect($TcpHost, $TcpPort)
@@ -166,7 +166,7 @@ try {
             port = $Port
             tcp_host = $TcpHost
             tcp_port = $TcpPort
-            baud = 38400
+            baud = 115200
             framing = '8N1'
             flow_control = 'none'
             received_bytes = $received

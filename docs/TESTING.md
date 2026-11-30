@@ -4,6 +4,16 @@ JCOS keeps its kernel diagnostic harness in the emergency/development monitor. T
 
 These instructions describe available checks and their interpretation. They do not record a fresh QEMU or bare-metal test run. Build/image commands are maintained in the [README](../README.md).
 
+`make -f Makefile.msys2 test-serial-update` exercises compressed binary delta
+decoding and the UEFI COM1 receiver, including damaged packets, duplicate commits,
+slot rollback and interrupted writes. It also checks direct disk-image inputs,
+compact baseline snapshots, compatible loader comparison and corrupt-input
+rejection. See [developer COM1 updates](SERIAL_UPDATE.md) for the protocol,
+provisioning requirements, QEMU runner and physical COM7 acceptance procedure.
+The same guide records the 2026-11-30 physical COM7 run: growth beyond 64 MiB,
+reboot/hash persistence, rollback, packet retransmission, hash rejection and
+slot shrinkage passed; physical power-loss durability was not tested.
+
 ## Commands
 
 `displaystorage` reports the checked imported framebuffer's dynamic Program CPU

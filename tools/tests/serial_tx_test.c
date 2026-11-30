@@ -9,6 +9,8 @@ static u32 output_size, polls, pause_count, cli_count, sti_count;
 static u32 busy_reads;
 static u8 scratch;
 static bool absent, stuck, irq_disabled;
+static bool divisor_latch;
+static u8 divisor;
 
 void arch_cli(void) { ++cli_count; irq_disabled = true; }
 void arch_sti(void) { ++sti_count; irq_disabled = false; }
@@ -27,8 +29,9 @@ u8 arch_in8(u16 port) {
 }
 void arch_out8(u16 port, u8 value) {
     if (port == 0x3FFU) scratch = value;
-    /* Divisor initialization writes 3 to data register; do not record it. */
-    if (port == 0x3F8U && value != 3U && output_size < sizeof(output))
+    if (port == 0x3FBU) divisor_latch = (value & 0x80U) != 0;
+    if (port == 0x3F8U && divisor_latch) divisor = value;
+    if (port == 0x3F8U && !divisor_latch && output_size < sizeof(output))
         output[output_size++] = value;
 }
 static int reset(void) {
@@ -39,6 +42,7 @@ static int reset(void) {
 int main(void) {
     SerialTxStats stats;
     CHECK(reset());
+    CHECK(divisor == 1U);
     serial_write("abc\n");
     CHECK(output_size == 5U && !memcmp(output, "abc\r\n", 5U));
     serial_get_tx_stats(&stats);

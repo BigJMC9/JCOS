@@ -5672,7 +5672,7 @@ static void command_serial_info(void) {
     SerialTxStats stats;
     serial_get_tx_stats(&stats);
     terminal_write("COM1: ");
-    terminal_writeln(serial_available() ? "AVAILABLE / 38400 8N1 / NO FLOW CONTROL" : "UNAVAILABLE");
+    terminal_writeln(serial_available() ? "AVAILABLE / 115200 8N1 / NO FLOW CONTROL" : "UNAVAILABLE");
     terminal_write("TX BYTES=");
     terminal_write_u64(stats.transmitted_bytes);
     terminal_write(" DROPPED BYTES=");

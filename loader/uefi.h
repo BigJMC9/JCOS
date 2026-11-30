@@ -17,11 +17,16 @@ typedef u8 BOOLEAN;
 #define EFI_ERROR(s) (((s) & 0x8000000000000000ULL) != 0)
 #define EFIERR(n) (0x8000000000000000ULL | (n))
 #define EFI_INVALID_PARAMETER EFIERR(2)
+#define EFI_LOAD_ERROR EFIERR(1)
 #define EFI_UNSUPPORTED EFIERR(3)
+#define EFI_DEVICE_ERROR EFIERR(7)
+#define EFI_OUT_OF_RESOURCES EFIERR(9)
 #define EFI_BUFFER_TOO_SMALL EFIERR(5)
 #define EFI_NOT_FOUND EFIERR(14)
 
 #define EFI_FILE_MODE_READ 0x0000000000000001ULL
+#define EFI_FILE_MODE_WRITE 0x0000000000000002ULL
+#define EFI_FILE_MODE_CREATE 0x8000000000000000ULL
 
 #define AllocateAnyPages 0
 #define AllocateAddress 2
@@ -108,11 +113,14 @@ typedef EFI_STATUS (EFIAPI *EFI_LOCATE_PROTOCOL)(EFI_GUID *, void *, void **);
 
 typedef EFI_STATUS (EFIAPI *EFI_LOCATE_HANDLE_BUFFER)(u32, EFI_GUID *, void *, UINTN *, EFI_HANDLE **);
 typedef EFI_STATUS (EFIAPI *EFI_LOCATE_DEVICE_PATH)(EFI_GUID *, void **, EFI_HANDLE *);
+typedef EFI_STATUS (EFIAPI *EFI_STALL)(UINTN);
+typedef UINTN (EFIAPI *EFI_RAISE_TPL)(UINTN);
+typedef void (EFIAPI *EFI_RESTORE_TPL)(UINTN);
 
 typedef struct EFI_BOOT_SERVICES {
     EFI_TABLE_HEADER Hdr;
-    void *RaiseTPL;
-    void *RestoreTPL;
+    EFI_RAISE_TPL RaiseTPL;
+    EFI_RESTORE_TPL RestoreTPL;
     EFI_ALLOCATE_PAGES AllocatePages;
     EFI_FREE_PAGES FreePages;
     EFI_GET_MEMORY_MAP GetMemoryMap;
@@ -139,7 +147,7 @@ typedef struct EFI_BOOT_SERVICES {
     void *UnloadImage;
     EFI_EXIT_BOOT_SERVICES ExitBootServices;
     void *GetNextMonotonicCount;
-    void *Stall;
+    EFI_STALL Stall;
     EFI_SET_WATCHDOG_TIMER SetWatchdogTimer;
     void *ConnectController;
     void *DisconnectController;
@@ -178,19 +186,23 @@ typedef EFI_STATUS (EFIAPI *EFI_FILE_OPEN)(struct EFI_FILE_PROTOCOL *, struct EF
 typedef EFI_STATUS (EFIAPI *EFI_FILE_CLOSE)(struct EFI_FILE_PROTOCOL *);
 typedef EFI_STATUS (EFIAPI *EFI_FILE_READ)(struct EFI_FILE_PROTOCOL *, UINTN *, void *);
 typedef EFI_STATUS (EFIAPI *EFI_FILE_GET_INFO)(struct EFI_FILE_PROTOCOL *, EFI_GUID *, UINTN *, void *);
+typedef EFI_STATUS (EFIAPI *EFI_FILE_WRITE)(struct EFI_FILE_PROTOCOL *, UINTN *, void *);
+typedef EFI_STATUS (EFIAPI *EFI_FILE_SET_POSITION)(struct EFI_FILE_PROTOCOL *, u64);
+typedef EFI_STATUS (EFIAPI *EFI_FILE_DELETE)(struct EFI_FILE_PROTOCOL *);
+typedef EFI_STATUS (EFIAPI *EFI_FILE_FLUSH)(struct EFI_FILE_PROTOCOL *);
 
 typedef struct EFI_FILE_PROTOCOL {
     u64 Revision;
     EFI_FILE_OPEN Open;
     EFI_FILE_CLOSE Close;
-    void *Delete;
+    EFI_FILE_DELETE Delete;
     EFI_FILE_READ Read;
-    void *Write;
+    EFI_FILE_WRITE Write;
     void *GetPosition;
-    void *SetPosition;
+    EFI_FILE_SET_POSITION SetPosition;
     EFI_FILE_GET_INFO GetInfo;
     void *SetInfo;
-    void *Flush;
+    EFI_FILE_FLUSH Flush;
     void *OpenEx;
     void *ReadEx;
     void *WriteEx;

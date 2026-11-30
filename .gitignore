@@ -6,3 +6,4 @@ rootfs/media/**
 docs/non-public/**
 non-public/**
 media/**
+__pycache__/

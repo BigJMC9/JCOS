@@ -19,7 +19,7 @@ test display-surface
 
 Use [Console capture](CONSOLE_CAPTURE.md) to record COM1 directly to a host file;
 photographs remain a fallback when no serial connection is available. The current UART uses
-**38400 baud, 8 data bits, no parity, 1 stop bit (8N1)**. UART discovery alone does
+**115200 baud, 8 data bits, no parity, 1 stop bit (8N1)**. UART discovery alone does
 not verify an external serial input/output path on a physical machine.
 
 ## Boot metadata and provenance

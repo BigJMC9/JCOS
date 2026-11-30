@@ -30,6 +30,8 @@ USER_MEDIA_PLAYER := $(ROOTFS_DIR)/bin/mediaplayer.elf
 USER_PROGRAMS := $(USER_POLARIS_ROM) $(USER_ELF_TEST) $(USER_SUPERVISOR) $(USER_WORKER_SERVICE) $(USER_ORDINARY_SERVICE) $(USER_ORDINARY_SERVICE_REPLACEMENT) $(USER_CONSOLE_SERVICE) $(USER_HELLO) $(USER_INPUT_ECHO) $(USER_LAUNCH_PROBE) $(USER_PCI_DRIVER_PROBE) $(USER_RUNTIME_TEST) $(USER_RUNTIME_BLOCK_TEST) $(USER_RUNTIME_CANCEL_TEST) $(USER_DISPLAY_SERVICE) $(USER_COMPOSITOR_SERVICE) $(USER_SURFACE_APP) $(USER_MEDIA_PLAYER) $(USER_REGISTER_PROBE) $(USER_POLARIS_NATIVE) $(USER_POLARIS_RESCUE)
 ROOTFS_FILES := $(shell test -d $(ROOTFS_DIR) && find $(ROOTFS_DIR) -type f)
 IMAGE := $(BUILD)/JA-os.img
+COM_UPDATE_BASE ?= $(BUILD)/com-update/installed.jbase
+COM_UPDATE_PATCH ?= $(BUILD)/com-update/update.bin
 
 CLANG ?= clang
 LLD_LINK ?= lld-link
@@ -598,6 +600,10 @@ NASM_PATH := $(shell command -v $(NASM) 2>/dev/null)
 all: check-image-tools $(IMAGE)
 binaries: check-build-tools $(EFI) $(KERNEL)
 image: check-image-tools $(IMAGE)
+# Compile the payload and patch only; do not depend on or rewrite $(IMAGE).
+.PHONY: com-update
+com-update: check-image-tools $(EFI) $(KERNEL) $(ROOTFS)
+	$(PYTHON) tools/serial_update.py make --base "$(COM_UPDATE_BASE)" --new "$(BUILD)" --output "$(COM_UPDATE_PATCH)"
 media: $(MEDIA_STREAMS)
 check-build-tools:
 	@command -v $(CLANG) >/dev/null || { echo "Missing $(CLANG). Run: pacman -S --needed mingw-w64-x86_64-clang"; exit 1; }
@@ -617,13 +623,19 @@ check-run-tools: check-image-tools
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/loader.obj: loader/loader.c loader/display_inventory.h loader/uefi.h loader/elf.h include/boot_info.h | $(BUILD)
+$(BUILD)/loader.obj: loader/loader.c loader/serial_update.h loader/display_inventory.h loader/uefi.h loader/elf.h include/boot_info.h | $(BUILD)
 	$(CLANG) $(LOADER_CFLAGS) -c loader/loader.c -o $@
 
 $(BUILD)/loader_display_inventory.obj: loader/display_inventory.c loader/display_inventory.h loader/uefi.h include/boot_info.h include/boot_display.h | $(BUILD)
 	$(CLANG) $(LOADER_CFLAGS) -c $< -o $@
 
-$(EFI): $(BUILD)/loader.obj $(BUILD)/loader_display_inventory.obj
+$(BUILD)/loader_serial_update.obj: loader/serial_update.c loader/serial_update.h loader/update_codec.h loader/uefi.h include/boot_info.h | $(BUILD)
+	$(CLANG) $(LOADER_CFLAGS) -c $< -o $@
+
+$(BUILD)/loader_update_codec.obj: loader/update_codec.c loader/update_codec.h include/boot_info.h | $(BUILD)
+	$(CLANG) $(LOADER_CFLAGS) -c $< -o $@
+
+$(EFI): $(BUILD)/loader.obj $(BUILD)/loader_display_inventory.obj $(BUILD)/loader_serial_update.obj $(BUILD)/loader_update_codec.obj
 	MSYS2_ARG_CONV_EXCL='*' $(LLD_LINK) /subsystem:efi_application /entry:efi_main /nodefaultlib /machine:x64 \
 	           /dynamicbase /nxcompat /out:$@ $^
 
@@ -670,7 +682,7 @@ $(KERNEL): $(BUILD)/arch.o $(KERNEL_C_OBJECTS) kernel/linker.ld Makefile.msys2
 	      -T kernel/linker.ld -o $@ $(BUILD)/arch.o $(KERNEL_C_OBJECTS)
 	$(CHECK_ELF_RELOCATIONS)
 
-$(IMAGE): $(EFI) $(KERNEL) $(ROOTFS) tools/make_usb_image.py
+$(IMAGE): $(EFI) $(KERNEL) $(ROOTFS) tools/make_usb_image.py tools/serial_update.py tools/com_update_source.py
 	$(PYTHON) tools/make_usb_image.py $(EFI) $(KERNEL) $(ROOTFS) $(IMAGE)
 
 validate: check-image-tools $(IMAGE) tools/validate_image.py
@@ -762,6 +774,15 @@ test-graphics-policy:
 .PHONY: test-serial-worker
 test-serial-worker:
 	$(PYTHON) tools/test_serial_worker.py --cc $(CLANG) --build-dir $(BUILD)/host-tests
+
+.PHONY: test-serial-update
+test-serial-update:
+	$(PYTHON) tools/test_serial_update.py --cc $(CLANG) --build-dir $(BUILD)/host-tests
+	$(PYTHON) tools/test_serial_update_images.py
+
+.PHONY: test-serial-tx
+test-serial-tx:
+	$(PYTHON) tools/test_serial_tx.py --cc $(CLANG) --build-dir $(BUILD)/host-tests
 
 .PHONY: test-polaris-broker
 test-polaris-broker:

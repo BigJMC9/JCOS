@@ -36,7 +36,7 @@ bool serial_init(void) {
     g_tx.stalled = false;
     arch_out8(COM1 + 1, 0x00); /* Disable UART interrupts. */
     arch_out8(COM1 + 3, 0x80); /* Divisor latch access. */
-    arch_out8(COM1 + 0, 0x03); /* 38400 baud with a 115200 base clock. */
+    arch_out8(COM1 + 0, 0x01); /* 115200 baud with a 115200 base clock. */
     arch_out8(COM1 + 1, 0x00);
     arch_out8(COM1 + 3, 0x03); /* 8 data bits, no parity, one stop bit. */
     arch_out8(COM1 + 2, 0xC7); /* FIFO on, clear queues, 14-byte threshold. */

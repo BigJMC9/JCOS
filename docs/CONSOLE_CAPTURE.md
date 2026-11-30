@@ -25,7 +25,8 @@ Start recording before booting the target, replacing COM3 with the host port:
 powershell.exe -NoProfile -File tools/capture_serial.ps1 -Port COM3 -OutputPath build/rx570-serial.log
 ~~~
 
-Settings are **38400 baud, 8N1, no flow control**. Received bytes are written
+Settings are **115200 baud, 8N1, no flow control**. Builds predating COM1 delta
+updates used 38400 baud. Received bytes are written
 unchanged, including CR/LF and terminal escape sequences. The file is flushed
 after each received chunk. The tool refuses to overwrite an existing log or
 metadata file, and records capture metadata in a separate .log.json file.
@@ -379,7 +380,8 @@ See [the physical topology record](AMD_POLARIS_DISPLAY.md#physical-firmware-path
 
 
 The matched v35 image adds explicit `polaris-link` to the kernel monitor. Keep
-COM7 available at 38400 8N1/no flow/DTR+RTS on. Capture every `GPU LINK READ`
+COM7 available at 38400 8N1/no flow/DTR+RTS on when reproducing that archived
+image; current builds use 115200 baud. Capture every `GPU LINK READ`
 index and value, total attempt count, MMIO close/unmap, quarantine and four
 Ring3 report words. Do not repeat a failed admitted attempt or hotplug/change
 power during capture. The software admission deadline cannot cancel a stalled

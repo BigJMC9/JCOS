@@ -94,6 +94,17 @@ The principal generated artifacts are:
 
 `make -f Makefile.msys2` also builds the complete image. Optional media encoding uses FFmpeg only when media inputs are present; it is not required for the base image.
 
+New images automatically reserve room for two boot generations, with a 128 MiB
+minimum. [Developer COM1 updates](docs/SERIAL_UPDATE.md)
+transfer compressed changes to the kernel and root archive at 115200 baud, with
+SHA-256 verification, packet retries and a previous-slot rollback command.
+Generate `.bin` patches directly from whole disk images; a compressed baseline
+snapshot avoids keeping a second padded image or extracted build copies.
+After initial provisioning, `make -f Makefile.msys2 com-update` compiles just
+the payload and patch without generating another disk image.
+The guide covers provisioning, the low-storage workflow, limitations, future
+work and hardware/QEMU testing.
+
 ## Run in QEMU
 
 On MSYS2, the makefile supplies its default OVMF firmware paths:

@@ -5,11 +5,13 @@ from __future__ import annotations
 import argparse
 import binascii
 import hashlib
+import mmap
 import struct
 import sys
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
+from serial_update import slot_record
 
 SECTOR = 512
 ESP_GUID = uuid.UUID("c12a7328-f81f-11d2-ba4b-00a0c93ec93b")
@@ -265,7 +267,12 @@ def validate_elf(kernel: bytes) -> None:
 
 
 def validate(image_path: Path, efi_path: Path, kernel_path: Path, rootfs_path: Path) -> None:
-    image = image_path.read_bytes()
+    with image_path.open("rb") as volume:
+        with mmap.mmap(volume.fileno(), 0, access=mmap.ACCESS_READ) as image:
+            validate_contents(image, efi_path, kernel_path, rootfs_path)
+
+
+def validate_contents(image: mmap.mmap, efi_path: Path, kernel_path: Path, rootfs_path: Path) -> None:
     efi = efi_path.read_bytes()
     kernel = kernel_path.read_bytes()
     rootfs = rootfs_path.read_bytes()
@@ -309,6 +316,10 @@ def validate(image_path: Path, efi_path: Path, kernel_path: Path, rootfs_path: P
     require(embedded_kernel == kernel, "embedded KERNEL.ELF differs from build artifact")
     require(embedded_efi == efi, "embedded BOOTX64.EFI differs from build artifact")
     require(embedded_rootfs == rootfs, "embedded ROOTFS.TAR differs from build artifact")
+    require(b"SLOT-A  DAT" in root, "missing initial A/B slot metadata")
+    metadata = root[b"SLOT-A  DAT"]
+    require(fat.data(metadata.first_cluster, metadata.size) == slot_record(kernel, rootfs),
+            "initial slot metadata differs from build artifacts")
     validate_pe(efi)
     validate_elf(kernel)
 

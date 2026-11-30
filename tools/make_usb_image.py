@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
-"""Build a 64 MiB GPT/FAT32 UEFI USB image containing BOOTX64.EFI + KERNEL.ELF."""
+"""Build a GPT/FAT32 UEFI image with room for two COM1 update slots."""
 from __future__ import annotations
 
 import binascii
+import argparse
 import math
+import mmap
 import struct
-import sys
 import uuid
 from pathlib import Path
+from serial_update import slot_record, validate_build_sizes
 
 SECTOR = 512
-IMAGE_MIB = 64
+IMAGE_MIB = 128
+MAX_IMAGE_MIB = 32 * 1024
 TOTAL_SECTORS = IMAGE_MIB * 1024 * 1024 // SECTOR
 LAST_LBA = TOTAL_SECTORS - 1
 GPT_ENTRIES = 128
@@ -44,6 +47,33 @@ def fat32_size(total_sectors: int) -> int:
     raise ValueError("could not size FAT32 allocation table")
 
 
+def choose_image_size(efi_size: int, kernel_size: int, rootfs_size: int,
+                      image_mib: int | None = None) -> int:
+    """Size the provisioned volume for both variable-size boot generations."""
+    validate_build_sizes(kernel_size, rootfs_size)
+    cluster_bytes = SECTOR * SECTORS_PER_CLUSTER
+
+    def clusters(size: int) -> int:
+        return max(1, (size + cluster_bytes - 1) // cluster_bytes)
+
+    required = 3 + clusters(efi_size) + 2 * (clusters(kernel_size) + clusters(rootfs_size) + 1)
+    automatic = image_mib is None
+    if automatic:
+        # FAT overhead plus the leading partition gap; verify exact capacity below.
+        estimate = (required * cluster_bytes * 102 + 99) // 100 + 2 * 1024 * 1024
+        image_mib = max(IMAGE_MIB, ((estimate + 64 * 1024 * 1024 - 1) // (64 * 1024 * 1024)) * 64)
+    while 64 <= image_mib <= MAX_IMAGE_MIB:
+        sectors = image_mib * 1024 * 1024 // SECTOR - GPT_ARRAY_SECTORS - 2 - PART_START + 1
+        fat = fat32_size(sectors)
+        available = (sectors - RESERVED - NUM_FATS * fat) // SECTORS_PER_CLUSTER
+        if available > required:
+            return image_mib
+        if not automatic:
+            raise ValueError("image has no room for a second boot slot; increase --size-mib")
+        image_mib += 64
+    raise ValueError(f"image size must be between 64 and {MAX_IMAGE_MIB} MiB and fit both boot slots")
+
+
 def short_entry(name11: bytes, attr: int, cluster: int, size: int = 0) -> bytes:
     if len(name11) != 11:
         raise ValueError(f"8.3 name must be exactly 11 bytes: {name11!r}")
@@ -64,7 +94,7 @@ def dot_entry(double: bool, cluster: int) -> bytes:
     return short_entry(bytes(name), 0x10, cluster)
 
 
-def write_cluster(image: bytearray, cluster: int, data: bytes, data_start_lba: int) -> None:
+def write_cluster(image: bytearray | mmap.mmap, cluster: int, data: bytes, data_start_lba: int) -> None:
     lba = data_start_lba + (cluster - 2) * SECTORS_PER_CLUSTER
     off = lba * SECTOR
     capacity = SECTORS_PER_CLUSTER * SECTOR
@@ -74,7 +104,7 @@ def write_cluster(image: bytearray, cluster: int, data: bytes, data_start_lba: i
 
 
 def gpt_header(current_lba: int, backup_lba: int, array_lba: int,
-               disk_guid: uuid.UUID, entries_crc: int) -> bytes:
+               disk_guid: uuid.UUID, entries_crc: int, last_usable: int = LAST_USABLE) -> bytes:
     h = bytearray(SECTOR)
     h[0:8] = b"EFI PART"
     h[8:12] = p32(0x00010000)
@@ -82,7 +112,7 @@ def gpt_header(current_lba: int, backup_lba: int, array_lba: int,
     h[24:32] = p64(current_lba)
     h[32:40] = p64(backup_lba)
     h[40:48] = p64(FIRST_USABLE)
-    h[48:56] = p64(LAST_USABLE)
+    h[48:56] = p64(last_usable)
     h[56:72] = disk_guid.bytes_le
     h[72:80] = p64(array_lba)
     h[80:84] = p32(GPT_ENTRIES)
@@ -92,7 +122,8 @@ def gpt_header(current_lba: int, backup_lba: int, array_lba: int,
     return bytes(h)
 
 
-def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Path) -> None:
+def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Path,
+          image_mib: int | None = None) -> None:
     efi = efi_path.read_bytes()
     kernel = kernel_path.read_bytes()
     rootfs = rootfs_path.read_bytes()
@@ -102,16 +133,38 @@ def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Pat
         raise SystemExit(f"{kernel_path} is not an ELF executable")
     if not rootfs:
         raise SystemExit(f"{rootfs_path} is empty")
+    image_mib = choose_image_size(len(efi), len(kernel), len(rootfs), image_mib)
+    metadata = slot_record(kernel, rootfs)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    # Map the output file instead of keeping a USB-sized bytearray in RAM.
+    # The unused area remains zero-filled without writing it sector by sector.
+    with output_path.open("w+b") as volume:
+        volume.truncate(image_mib * 1024 * 1024)
+        with mmap.mmap(volume.fileno(), 0) as image:
+            populate_image(image, efi, kernel, rootfs, metadata, image_mib)
+            image.flush()
+    part_end = image_mib * 1024 * 1024 // SECTOR - GPT_ARRAY_SECTORS - 2
+    print(f"Wrote {output_path} ({image_mib} MiB, space reserved for A/B updates)")
+    print(f"ESP: LBA {PART_START}..{part_end}, FAT32")
+    print(f"EFI/BOOT/BOOTX64.EFI: {len(efi)} bytes")
+    print(f"KERNEL.ELF: {len(kernel)} bytes")
+    print(f"ROOTFS.TAR: {len(rootfs)} bytes")
 
-    image = bytearray(TOTAL_SECTORS * SECTOR)
 
+def populate_image(image: mmap.mmap, efi: bytes, kernel: bytes, rootfs: bytes,
+                   metadata: bytes, image_mib: int) -> None:
+    total_sectors = image_mib * 1024 * 1024 // SECTOR
+    last_lba = total_sectors - 1
+    last_usable = last_lba - GPT_ARRAY_SECTORS - 1
+    part_end = last_usable
+    part_sectors = part_end - PART_START + 1
     # Protective MBR.
     mbr = bytearray(SECTOR)
     pe = 446
     mbr[pe + 4] = 0xEE
     mbr[pe + 5:pe + 8] = b"\xFF\xFF\xFF"
     mbr[pe + 8:pe + 12] = p32(1)
-    mbr[pe + 12:pe + 16] = p32(min(LAST_LBA, 0xFFFFFFFF))
+    mbr[pe + 12:pe + 16] = p32(min(last_lba, 0xFFFFFFFF))
     mbr[510:512] = b"\x55\xAA"
     image[:SECTOR] = mbr
 
@@ -121,7 +174,7 @@ def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Pat
     entry[0:16] = ESP_TYPE_GUID.bytes_le
     entry[16:32] = uuid.uuid4().bytes_le
     entry[32:40] = p64(PART_START)
-    entry[40:48] = p64(PART_END)
+    entry[40:48] = p64(part_end)
     name = "JA_OS_V5".encode("utf-16le")
     entry[56:56 + len(name)] = name
     entries[:GPT_ENTRY_SIZE] = entry
@@ -129,15 +182,15 @@ def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Pat
     disk_guid = uuid.uuid4()
 
     image[2 * SECTOR:(2 + GPT_ARRAY_SECTORS) * SECTOR] = entries
-    image[SECTOR:2 * SECTOR] = gpt_header(1, LAST_LBA, 2, disk_guid, entries_crc)
-    backup_array_lba = LAST_LBA - GPT_ARRAY_SECTORS
-    image[backup_array_lba * SECTOR:LAST_LBA * SECTOR] = entries
-    image[LAST_LBA * SECTOR:(LAST_LBA + 1) * SECTOR] = gpt_header(
-        LAST_LBA, 1, backup_array_lba, disk_guid, entries_crc)
+    image[SECTOR:2 * SECTOR] = gpt_header(1, last_lba, 2, disk_guid, entries_crc, last_usable)
+    backup_array_lba = last_lba - GPT_ARRAY_SECTORS
+    image[backup_array_lba * SECTOR:last_lba * SECTOR] = entries
+    image[last_lba * SECTOR:(last_lba + 1) * SECTOR] = gpt_header(
+        last_lba, 1, backup_array_lba, disk_guid, entries_crc, last_usable)
 
-    fat_sectors = fat32_size(PART_SECTORS)
+    fat_sectors = fat32_size(part_sectors)
     data_start = PART_START + RESERVED + NUM_FATS * fat_sectors
-    data_sectors = PART_SECTORS - RESERVED - NUM_FATS * fat_sectors
+    data_sectors = part_sectors - RESERVED - NUM_FATS * fat_sectors
     cluster_count = data_sectors // SECTORS_PER_CLUSTER
     if cluster_count < 65525:
         raise SystemExit("image is too small to be a standards-compliant FAT32 volume")
@@ -154,7 +207,7 @@ def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Pat
     boot[24:26] = p16(63)
     boot[26:28] = p16(255)
     boot[28:32] = p32(PART_START)
-    boot[32:36] = p32(PART_SECTORS)
+    boot[32:36] = p32(part_sectors)
     boot[36:40] = p32(fat_sectors)
     boot[44:48] = p32(ROOT_CLUSTER)
     boot[48:50] = p16(1)
@@ -197,8 +250,11 @@ def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Pat
     efi_first, efi_count = reserve(efi)
     kernel_first, kernel_count = reserve(kernel)
     rootfs_first, rootfs_count = reserve(rootfs)
+    metadata_first, metadata_count = reserve(metadata)
     if next_cluster >= cluster_count + 2:
         raise SystemExit("files do not fit in the FAT32 image")
+    if next_cluster + kernel_count + rootfs_count + 1 >= cluster_count + 2:
+        raise SystemExit("image has no room for a second boot slot; increase --size-mib")
 
     fat = bytearray(fat_sectors * SECTOR)
     def set_fat(cluster: int, value: int) -> None:
@@ -216,6 +272,7 @@ def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Pat
     chain(efi_first, efi_count)
     chain(kernel_first, kernel_count)
     chain(rootfs_first, rootfs_count)
+    chain(metadata_first, metadata_count)
 
     fat1 = PART_START + RESERVED
     fat2 = fat1 + fat_sectors
@@ -224,7 +281,8 @@ def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Pat
 
     root = (short_entry(b"EFI        ", 0x10, 3) +
             short_entry(b"KERNEL  ELF", 0x20, kernel_first, len(kernel)) +
-            short_entry(b"ROOTFS  TAR", 0x20, rootfs_first, len(rootfs)))
+            short_entry(b"ROOTFS  TAR", 0x20, rootfs_first, len(rootfs)) +
+            short_entry(b"SLOT-A  DAT", 0x20, metadata_first, len(metadata)))
     efi_dir = dot_entry(False, 3) + dot_entry(True, 2) + short_entry(b"BOOT       ", 0x10, 4)
     boot_dir = (dot_entry(False, 4) + dot_entry(True, 3) +
                 short_entry(b"BOOTX64 EFI", 0x20, efi_first, len(efi)))
@@ -233,29 +291,29 @@ def build(efi_path: Path, kernel_path: Path, rootfs_path: Path, output_path: Pat
     write_cluster(image, 4, boot_dir, data_start)
 
     def write_file(first: int, count: int, payload: bytes) -> None:
-        pos = 0
-        for c in range(first, first + count):
-            chunk = payload[pos:pos + cluster_bytes]
-            write_cluster(image, c, chunk, data_start)
-            pos += len(chunk)
+        if len(payload) > count * cluster_bytes:
+            raise ValueError("file exceeds reserved clusters")
+        offset = (data_start + (first - 2) * SECTORS_PER_CLUSTER) * SECTOR
+        data = memoryview(payload)
+        for pos in range(0, len(payload), 1024 * 1024):
+            chunk = data[pos:pos + 1024 * 1024]
+            image[offset + pos:offset + pos + len(chunk)] = chunk
 
     write_file(efi_first, efi_count, efi)
     write_file(kernel_first, kernel_count, kernel)
     write_file(rootfs_first, rootfs_count, rootfs)
-
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_bytes(image)
-    print(f"Wrote {output_path} ({IMAGE_MIB} MiB)")
-    print(f"ESP: LBA {PART_START}..{PART_END}, FAT32")
-    print(f"EFI/BOOT/BOOTX64.EFI: {len(efi)} bytes")
-    print(f"KERNEL.ELF: {len(kernel)} bytes")
-    print(f"ROOTFS.TAR: {len(rootfs)} bytes")
+    write_file(metadata_first, metadata_count, metadata)
 
 
 def main() -> None:
-    if len(sys.argv) != 5:
-        raise SystemExit(f"usage: {sys.argv[0]} BOOTX64.EFI KERNEL.ELF ROOTFS.TAR output.img")
-    build(Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("efi", type=Path)
+    parser.add_argument("kernel", type=Path)
+    parser.add_argument("rootfs", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--size-mib", type=int, help="partition image capacity in MiB; default: fit two builds, at least 128")
+    args = parser.parse_args()
+    build(args.efi, args.kernel, args.rootfs, args.output, args.size_mib)
 
 if __name__ == "__main__":
     main()
