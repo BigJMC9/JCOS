@@ -38,6 +38,11 @@ bool polaris_driver_plan(PolarisDriver *driver,u64 observation_id,const PolarisP
  * Ambiguous delivery/completion consumes the attempt; never reconnect/replay. */
 bool polaris_driver_program(PolarisDriver *driver,PolarisProgramPlan *plan,
     const PolarisProgramIo *io,PolarisProgramResult *out);
+/* Only a described target may use a distinct independently supplied current
+ * address. Same finite conversation/one attempt; no physical callers. Caller
+ * must retain both backings through ambiguous IO and device references. */
+bool polaris_driver_program_switch(PolarisDriver*,PolarisProgramPlan*,u64 current_gpu_address,
+    const PolarisProgramIo*,PolarisProgramResult*);
 bool polaris_driver_vtotal(PolarisDriver *driver,const PolarisVtotalIo *io,
     u32 diagnostic_fault_prefix,PolarisVtotalResult *out);
 /* Explicit diagnostic; shares vtotal_attempted, no extra register authority.

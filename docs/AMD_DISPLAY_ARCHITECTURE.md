@@ -434,3 +434,44 @@ rescue, GUI reconnection, rescue exception/serial containment and one readable
 unassisted reboot. Ten sessions/67 commands used 114 loads and four existing
 plane-address stores. See the target contract for the image, exact capture
 limits and evidence. Existing physical MMIO gates and admission are unchanged.
+
+
+## Display surface memory inventory
+
+The bounded [six-pipe surface/cursor inventory](POLARIS_SURFACES.md) records
+secondary surfaces and cursor storage alongside primary geometry and stable
+memory/CRTC samples. Unsupported enabled layouts remain explicitly unresolved.
+This supplies missing inputs for future VRAM exclusions; it does not change the
+reservation planner, create a physical allocator or expand native write access.
+
+The [combined memory exclusion plan](POLARIS_MEMORY_PLAN.md) now unions known
+pre-OS, firmware, driver-access, primary, secondary and cursor ranges, preserving
+their contributing sources. Unresolved ranges suppress its candidate; ownership,
+device completion, other-client coverage and separate-capture blockers remain
+mandatory. This pure planning object creates no physical arena or GPU access.
+
+The [joint diagnostic inventory](POLARIS_INVENTORY.md) collects the planner's
+memory, VM, engine, reservation and surface inputs under shared CRTC brackets.
+Its explicit read mode combines existing selectors and read-only leaves. This
+reduces the gap between separate captures while preserving every ownership and
+completion blocker; matching samples cannot prove an idle interval.
+
+The joint record can be retained after successful decoding and checked MMIO
+cleanup, then [exported in checked RAM chunks](POLARIS_INVENTORY.md). Repeating a
+chunk query does not consume or reset GPU admission. This addresses diagnostic
+transport loss while retaining the original physical profile and allocation
+refusals; it adds no engine containment or framebuffer ownership.
+
+The [stopped-plane proposal](POLARIS_STOP.md) uses that checked record to describe
+the four unresolved, stopped graphics planes. The original profile owns the
+target mask and stopped control value. A separate, unlinked Ring3 CPU model
+tests finite stop sequencing and ambiguous partial stores. Power, update,
+exclusive ownership, recovery and drain witnesses remain outstanding; there is
+no physical stop provider or new MMIO authority.
+
+The [pipe power/update observation](POLARIS_PIPE_STATE.md) adds two bounded
+six-pipe samples through the existing read-only leaves. Raw PGFSM/debug codes
+and pending-update witnesses are diagnostic inputs for stop development. They
+do not clear any stop requirement. Its immutable CRC-checked RAM record can be
+exported twice without accessing the GPU again. The original physical profile,
+normal driver payloads and the 342-word joint format remain unchanged.

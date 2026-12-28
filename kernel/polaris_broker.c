@@ -29,7 +29,7 @@ static bool ready(const Conversation *c) {
         if(!scheduled)return false;
     }
 }
-bool polaris_driver_program(PolarisDriver *d,PolarisProgramPlan *p,
+static bool program_round(PolarisDriver *d,PolarisProgramPlan *p,u64 source_gpu,bool switching,
     const PolarisProgramIo *io,PolarisProgramResult *out) {
     if(!out)return false;
     k_memset(out,0,sizeof(*out));
@@ -37,14 +37,18 @@ bool polaris_driver_program(PolarisDriver *d,PolarisProgramPlan *p,
        !p->observation_id || !d->process_id || !timer_initialized() || !timer_frequency() ||
        !device_mmio_interrupts_enabled() || !scheduler_preemption_enabled())return false;
     d->program_attempted=true;
+    if(switching && d->runtime.kind!=POLARIS_SURFACE_DESCRIBED)return false;
     PolarisProgramGate gate;
     if(d->runtime.kind==POLARIS_SURFACE_DESCRIBED){
         if(!polaris_surface_target_valid(&d->runtime) || p->gpu_address!=d->runtime.gpu_address ||
-           p->pipe!=d->runtime.pipe || p->crtc!=d->runtime.crtc_control || !polaris_program_gate_init_target(&gate,p))return false;
+           p->pipe!=d->runtime.pipe || p->crtc!=d->runtime.crtc_control ||
+           !(switching?polaris_program_gate_init_switch(&gate,p,source_gpu):polaris_program_gate_init_target(&gate,p)))return false;
     }else if(!polaris_program_gate_init(&gate,p))return false;
     Conversation c={d,timer_ticks(),timer_frequency()};
     IpcMessage q,r;k_memset(&q,0,sizeof(q));
-    q.word_count=4;q.words[0]=POLARIS_NATIVE_HEADER(POLARIS_NATIVE_EXECUTE);q.words[1]=p->observation_id;
+    u64 operation=switching?POLARIS_NATIVE_SWITCH:POLARIS_NATIVE_EXECUTE;
+    q.word_count=4;q.words[0]=POLARIS_NATIVE_HEADER(operation);q.words[1]=p->observation_id;
+    q.words[2]=switching?source_gpu:0;
     if(!current(&c) || !managed_service_send_oneway(&d->service,&d->connection,&q))return false;
     bool complete=false;
     for(u32 n=0;n<=POLARIS_REBIND_MESSAGES;++n) {
@@ -54,7 +58,7 @@ bool polaris_driver_program(PolarisDriver *d,PolarisProgramPlan *p,
            !current(&c) || q.word_count!=4 || q.words[1]!=d->connection.incarnation)break;
         if(q.words[0]==POLARIS_NATIVE_REPLY) {
             complete=gate.result.complete && !gate.poisoned &&
-                q.words[2]==POLARIS_NATIVE_EXECUTE && q.words[3]==gate.result.frame_delta && ready(&c);
+                q.words[2]==operation && q.words[3]==gate.result.frame_delta && ready(&c);
             break;
         }
         u32 value=0;
@@ -67,6 +71,12 @@ bool polaris_driver_program(PolarisDriver *d,PolarisProgramPlan *p,
     }
     *out=gate.result;
     return complete;
+}
+bool polaris_driver_program(PolarisDriver *d,PolarisProgramPlan *p,const PolarisProgramIo *io,PolarisProgramResult *out){
+    return program_round(d,p,0,false,io,out);
+}
+bool polaris_driver_program_switch(PolarisDriver *d,PolarisProgramPlan *p,u64 current,const PolarisProgramIo *io,PolarisProgramResult *out){
+    return program_round(d,p,current,true,io,out);
 }
 
 static bool vtotal_round(PolarisDriver *d,const PolarisVtotalIo *io,u32 fault,

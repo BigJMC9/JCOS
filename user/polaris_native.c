@@ -97,14 +97,19 @@ void jcos_main(const JcosProgramStartup *s) {
             if (polaris_plane_recipe_target_step(&observation,&witness,0,(JcosU32)q.words[2],&tag,&value)) {
                 r.words[2]=tag; r.words[3]=value;++next_step;
             }
-        } else if (op==POLARIS_NATIVE_EXECUTE && layout_ready && identity && q.words[1]==identity &&
-                   next_step==5 && !attempted && !drawn && !q.words[2] && !q.words[3]) {
+        } else if ((op==POLARIS_NATIVE_EXECUTE || op==POLARIS_NATIVE_SWITCH) && layout_ready && identity && q.words[1]==identity &&
+                   next_step==5 && !attempted && !drawn && !q.words[3] &&
+                   (op==POLARIS_NATIVE_EXECUTE ? !q.words[2] :
+                    q.words[2] && !(q.words[2]&255ULL) && q.words[2]<(1ULL<<40) && q.words[2]!=observation.surface_gpu_address)) {
             attempted=1;
             BrokerClient client={s->capabilities[0],s->capabilities[1],s->arguments[0],0};
             PolarisUserProgramIo io={&client,exchange};JcosU32 delta=0;
-            programmed=polaris_user_program_target(&io,observation.surface_gpu_address,witness.values[0][POLARIS_WITNESS_FLIP_CONTROL],&delta);
+            JcosU64 current=op==POLARIS_NATIVE_SWITCH?q.words[2]:observation.surface_gpu_address;
+            programmed=op==POLARIS_NATIVE_SWITCH?
+                polaris_user_program_switch(&io,current,observation.surface_gpu_address,witness.values[0][POLARIS_WITNESS_FLIP_CONTROL],&delta):
+                polaris_user_program_target(&io,current,witness.values[0][POLARIS_WITNESS_FLIP_CONTROL],&delta);
             if(!programmed)jcos_thread_exit();
-            r.words[2]=POLARIS_NATIVE_EXECUTE;r.words[3]=delta;
+            r.words[2]=op;r.words[3]=delta;
         } else if((op==POLARIS_NATIVE_VTOTAL || op==POLARIS_NATIVE_RESCUE_VTOTAL_FAULT) &&
                   layout_ready && !vertical_attempted && !dp_attempted && !drawn && q.words[1]==POLARIS_NATIVE_ROLE &&
                   q.words[2]<=3 && !q.words[3] &&

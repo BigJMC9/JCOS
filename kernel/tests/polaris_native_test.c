@@ -254,9 +254,10 @@ void polaris_native_test_run(void) {
     for(u32 i=0;retained && i<1024U*768U;++i)if(((u32*)phys_to_virt(storage))[i])retained=false;
     report("ACTUAL FRESH PRIMARY RETAINED ENTRY / WHOLE RANGE RO / PROGRAM AND DRAW REFUSED",retained);if(!retained)goto fail;
     IpcMessage invalid,answer;k_memset(&invalid,0,sizeof(invalid));invalid.word_count=4;
-    const u32 ops[]={POLARIS_NATIVE_RETAINED,POLARIS_NATIVE_CONFIG,POLARIS_NATIVE_EXECUTE,POLARIS_NATIVE_DRAW};
+    const u32 ops[]={POLARIS_NATIVE_RETAINED,POLARIS_NATIVE_CONFIG,POLARIS_NATIVE_EXECUTE,POLARIS_NATIVE_DRAW,POLARIS_NATIVE_SWITCH};
     for(u32 i=0;i<ARRAY_COUNT(ops);++i){
         invalid.words[0]=POLARIS_NATIVE_HEADER(ops[i]);invalid.words[1]=ops[i]==POLARIS_NATIVE_DRAW ? 1 : adopted;
+        invalid.words[2]=ops[i]==POLARIS_NATIVE_SWITCH?0xABCDEF0000ULL:0;
         if(!managed_service_call(&primary.service,&primary.connection,&invalid,&answer) ||
            answer.word_count!=4 || answer.words[0]!=POLARIS_NATIVE_REPLY || answer.words[1]!=primary.connection.incarnation || answer.words[2] || answer.words[3])goto fail;
     }

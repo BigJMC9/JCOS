@@ -4,6 +4,12 @@
 #include "polaris_reservation_test.h"
 #include "polaris_vm_test.h"
 #include "polaris_engine_test.h"
+#include "polaris_surfaces_test.h"
+#include "polaris_surface_record_test.h"
+#include "polaris_memory_plan_test.h"
+#include "polaris_inventory_test.h"
+#include "polaris_stop_plan_test.h"
+#include "polaris_pipe_state_test.h"
 #include "polaris_rom_test.h"
 #include "polaris_mmio_plan_test.h"
 
@@ -420,6 +426,13 @@ void display_probe_test_run(void) {
     bool reservation = polaris_reservation_test();
     bool vm = polaris_vm_test();
     bool engine = polaris_engine_test();
+    bool surfaces = polaris_surfaces_test();
+    bool record = polaris_surface_record_test();
+    bool memory_plan = polaris_memory_plan_test();
+    bool inventory = polaris_inventory_test();
+    bool inventory_record = polaris_inventory_record_test();
+    bool stop_plan = polaris_stop_plan_test();
+    bool pipe_state = polaris_pipe_state_test();
     report("DISPLAY IDENTITY / 64-BIT BAR BOUNDS / UNKNOWN SIZES", identity);
     report("BOUNDED CAPABILITY PREFIXES / MALFORMED CHAINS REJECTED", caps);
     report("EXACT FIRMWARE PCI PROVENANCE / UNKNOWN OWNER REFUSED", provenance);
@@ -433,9 +446,16 @@ void display_probe_test_run(void) {
     report("POLARIS MEMORY SIZE / SPAN / APERTURE TRANSLATION / CHANGED-SAMPLE REFUSALS", memory_map);
     report("POLARIS VGA / VIEWPORT / ROM EXCLUSIONS / UNOWNED CANDIDATE / NO PHYSICAL ALLOCATION", reservation);
     report("POLARIS ENGINE SNAPSHOTS / HALT-IDLE FLAGS / NO COMPLETION AUTHORITY", engine);
+    report("POLARIS SIX-PIPE PRIMARY/SECONDARY/CURSOR RANGES / STABILITY / NO FREE-SPACE AUTHORITY", surfaces);
+    report("POLARIS RETAINED SNAPSHOT / CRC32 / CHUNKS / CORRUPTION / NO REPLAY", record);
+    report("POLARIS EXCLUSION UNION / SCRATCH / 21 SOURCES / UNKNOWN CLIENTS BLOCKED", memory_plan);
+    report("POLARIS JOINT INVENTORY / 342 READS / PREFIX AND FAILURE BOUNDARIES / NO RETRY", inventory);
+    report("POLARIS JOINT RAM RECORD / 22 CHUNKS / SHORT TAIL / CRC / IMMUTABLE", inventory_record);
+    report("POLARIS STOP PROPOSAL / FOUR INACTIVE PLANES / RAM ONLY / NO PHYSICAL PROVIDER", stop_plan);
+    report("POLARIS PIPE POWER/UPDATE / 84 READS / CRC RAM RECORD / NO WRITE AUTHORITY", pipe_state);
     report("POLARIS VM CONFIG / 16 BASES / STABLE BRACKETS / NO TABLE WALK", vm);
     report("ATOM1.5 DRIVER ACCESS / THREE EXCLUSIONS / 256 PAGE-ORACLE CASES", reservation);
     terminal_writeln("MODEL AND INVENTORY CHECK ONLY; NO NATIVE HARDWARE QUALIFICATION.");
-    terminal_writeln(identity && caps && provenance && physical && resources && lists && queries && binding && edid && mmio && rom && link && memory_map && reservation && vm && engine ?
+    terminal_writeln(identity && caps && provenance && physical && resources && lists && queries && binding && edid && mmio && rom && link && memory_map && reservation && vm && engine && surfaces && record && memory_plan && inventory && inventory_record && stop_plan && pipe_state ?
         "DISPLAY PROBE QUALIFICATION TEST: PASS" : "DISPLAY PROBE QUALIFICATION TEST: FAILED");
 }

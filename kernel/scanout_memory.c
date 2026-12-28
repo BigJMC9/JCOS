@@ -184,13 +184,18 @@ static bool page_range(u64 physical,u64 bytes){
 }
 bool scanout_memory_backing_valid(const ScanoutMemoryBacking *b){
     if(!b || !page_range(b->physical_base,b->bytes) || b->arena.bytes!=b->bytes ||
-        b->arena.origin!=SCANOUT_MEMORY_IMPORTED || b->arena.exclusion_count)return false;
+        b->arena.exclusion_count)return false;
     ScanoutMemoryView v;
     if(!scanout_memory_lookup(&b->arena,b->block,&v) || v.offset || v.bytes!=b->bytes ||
-        v.origin!=SCANOUT_MEMORY_IMPORTED || v.device_pins!=1)return false;
+        v.origin!=b->arena.origin)return false;
     u32 blocks=0;
     for(u32 n=0;n<SCANOUT_MEMORY_BLOCKS;++n)if(b->arena.blocks[n].id)++blocks;
     if(blocks!=1)return false;
+    /* Owned backing starts without device exposure. Any later device pins are
+     * explicit kernel ledger entries; release cannot erase them. Imported
+     * backing retains exactly its original permanent device pin. */
+    if(v.origin==SCANOUT_MEMORY_OWNED)return !b->device_pin;
+    if(v.origin!=SCANOUT_MEMORY_IMPORTED || v.device_pins!=1)return false;
     for(u32 n=0;n<SCANOUT_MEMORY_PINS;++n){
         const ScanoutMemoryPin *p=&b->arena.pins[n];
         if(p->id==b->device_pin)return p->block==b->block &&
@@ -208,6 +213,23 @@ bool scanout_memory_backing_init(ScanoutMemoryBacking *b,u64 physical,u64 bytes,
     return scanout_memory_import(&b->arena,0,bytes,&b->block) &&
         scanout_memory_pin(&b->arena,b->block,SCANOUT_MEMORY_DEVICE_PIN,b->arena.id,&b->device_pin) &&
         scanout_memory_backing_valid(b);
+}
+bool scanout_memory_backing_init_owned(ScanoutMemoryBacking *b,u64 physical,u64 bytes,bool uncached){
+    if(!b || !page_range(physical,bytes))return false;
+    for(usize n=0;n<sizeof(*b);++n)if(((const u8*)b)[n])return false;
+    if(!scanout_memory_init(&b->arena,bytes,SCANOUT_MEMORY_OWNED,0,0))return false;
+    b->physical_base=physical;b->bytes=bytes;b->uncached=uncached;
+    return scanout_memory_allocate(&b->arena,bytes,4096,&b->block) && scanout_memory_backing_valid(b);
+}
+bool scanout_memory_backing_release(ScanoutMemoryBacking *b){
+    ScanoutMemoryView v;
+    if(!scanout_memory_backing_valid(b) || b->arena.origin!=SCANOUT_MEMORY_OWNED ||
+        b->arena.closed || !scanout_memory_lookup(&b->arena,b->block,&v) ||
+        v.state!=SCANOUT_MEMORY_LIVE || v.cpu_pins || v.device_pins)return false;
+    /* Under caller serialization, validated single-block metadata and zero
+     * pins make both remaining operations infallible; neither frees frames. */
+    if(!scanout_memory_free(&b->arena,b->block) || !scanout_memory_destroy(&b->arena))return false;
+    k_memset(b,0,sizeof(*b));return true;
 }
 bool scanout_memory_backing_allows(const ScanoutMemoryBacking *b,u64 physical,u64 bytes,bool uncached){
     return scanout_memory_backing_valid(b) && !b->arena.closed && page_range(physical,bytes) &&

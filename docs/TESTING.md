@@ -1460,3 +1460,301 @@ CPU pins0/permanent device pin1; COM7 is free. These RAM tests do not qualify
 owned VRAM, new physical modes, hardware GPU reset/hang recovery, DMA isolation
 or device completion/reuse. Prior DP/vertical fault matrices were not repeated
 in this pass and retain their original image scope.
+
+
+## Independent owned backing regression
+
+The owned-backing cases run in `test scanout-memory` and its existing host suite.
+The actual `test polaris-native` retains the four V55 shared-buffer cases and
+adds four independently allocated primary/rescue pairs. Required checks include
+full read-only mapping bounds, separate physical storage and expected addresses,
+complete pixel/padding/guard oracles, primary exception, failed exact CPU unmap
+with retained pin, fresh rescue, device-pin release refusal and stale-generation
+refusal when metadata/range is reused. Every CPU allocation and resource count
+must return to baseline. Counter-only device retirement is a test input, not
+physical GPU completion evidence.
+
+V56 software passed 23 host suites, 13 pinned-source audits and all four QEMU
+configurations, normal 89/89 and deep 89/89/612. Both old shared-target and new
+independent owned-buffer markers are required in every run; all 65 registry
+entries remain present. The initial focused harness retained a 38400 assertion;
+correcting it to 115200 and rerunning focused produced PASS without changing
+the image. All 27 payload files/21 userspace ELFs match the installed baseline.
+Evidence: `build/rx570-buffers-v56/validation.json`. Matched original-board
+serial-update/graphics/recovery acceptance passed on 2026-11-30. Serial uses
+115200 8N1 with no flow control. The updater installs compatible kernel/rootfs
+payloads during reboot; retain the exact installed baseline, verify the selected
+canonical bundle hash after installation, and only then advance that baseline.
+Local QEMU provisioning images and canonical installed bundle hashes are distinct.
+The current imported GPU binding must reject owned backing before any assignment
+child or output publication; physical VRAM allocation remains unavailable.
+
+Hardware evidence: `build/rx570-buffers-v56/hardware/validation.json`. The
+496,467-byte delta committed and booted; a separate loader boot verified the
+persisted canonical bundle hash before advancing `installed.jbase`. The old
+snapshot remains preserved. Sixteen DATA retransmissions recovered without
+an error reply; their cause is not established. An initial host-wrapper logging
+error occurred before any HELLO or update data reached the target; its original
+logs and an annotation distinguishing logged from transmitted bytes are retained.
+
+All four independent Ring3 RAM pairs passed on the Z390. The unchanged physical
+native GUI, healthy replacement, active-GUI primary hang/fresh rescue, GUI
+reconnection and active-GUI rescue exception passed. Serial control survived,
+terminal CPU cleanup completed automatically and further restart/reconnection
+was refused. The operator confirmed four graphical checks and one readable
+unassisted reboot. Final state: fresh firmware monitor, stage 0, power ready,
+CPU pins 0/permanent device pin 1; COM7 released.
+
+Ten graphics sessions contain 67 requests, 70,051 RX/785 TX bytes and exact
+response spans covering all captured bytes. One request was a harmless redundant
+`monitor` command after the updater had already entered the kernel monitor;
+its unknown-command response is retained. Physical execution used 120 loads
+and four existing plane-address stores: primary 46 preflight/20 programming
+reads over two polls; rescue 40/14 over one poll. Polling stayed within the
+unchanged 64-poll budget. No DP or timing operations were repeated. Updater
+sessions are recorded separately; inter-session gaps and USB byte readback
+are excluded. All 1,759 sealed software files and 654 source fingerprints
+matched before three public evidence updates; the other 651 inputs, production
+code, GPU authority, boot11/native6/ROM5 and payloads remain unchanged. Prior
+DP/vertical fault matrices retain their original image scope. RAM backing and
+software fault tests do not qualify physical VRAM ownership, buffer switching,
+device completion, hardware GPU reset/hang recovery or independent output setup.
+
+## Staged current-to-destination switching
+
+`test-polaris-broker` now exercises distinct current and destination addresses
+through the production Ring3 sequence, gate and transport. Four address pairs
+cover high and low words, pending updates, frame wrapping and the unchanged
+64-poll limit. Sixty-four injected I/O failures and 8,192 request corruptions
+verify that ambiguous operations consume admission and cannot replay. Qualified
+physical targets and zero, equal, unaligned or out-of-range source addresses
+refuse the staged broker entry before IPC or I/O. The original rebind remains
+covered by its existing success and refusal cases.
+
+`test polaris-native` runs actual Ring3 primary/rescue processes against one
+shared address model for each of four independently backed RAM pairs. It
+requires current-to-primary-to-rescue transitions, a wrong-source refusal
+before stores, full image and guard checks and CPU resource restoration. The
+destination device pin precedes programming; source pins survive successful
+rescue and release only after explicit modeled retirement. Retained primary
+adoption rejects the additive switch operation. No GPU accesses this RAM, and
+no physical MMIO gate, profile or device-completion authority is expanded.
+
+
+V57 software validation passed: 23 host suites, 13 pinned-source audits and four
+final-image QEMU configurations (normal 89/89; deep 89/89 over 612 iterations).
+All 65 registry entries remain present. Every configuration observed the actual
+Ring3 distinct-address RAM transitions and wrong-current refusal. The initial
+concurrent deep boot lost its monitor command after a shell transaction failure,
+before graphics tests; its raw capture is retained. An isolated deep run passed
+on the unchanged image. The cause of that initial shell failure is unresolved.
+Only primary/rescue ELFs changed: 25/27 rootfs files and 19/21 user ELFs match
+the installed base; all kernel/user ELFs are relocation-free. Loader compatibility,
+boot11/native6/ROM5 and the physical MMIO/profile/binding remain unchanged.
+Evidence: `build/rx570-switch-v57/validation.json`. Compatible serial installation
+and matched original-board graphics/recovery acceptance are pending. The
+453,200-byte update targets canonical bundle SHA-256
+`e71055fbbaae8ad931ab68bb19c6cb5e3a31cb7fa2869727d77447205fffbae5`.
+The local QEMU image is a separate artifact; no USB reflash is needed.
+
+V57 physical acceptance passed on 2026-12-01 for the original RX570/Z390/Philips
+DisplayPort configuration. The distinct-address Ring3 RAM cases and wrong-source
+refusal passed alongside the existing fixed-buffer GUI/replacement/active-GUI
+hang/rescue/reconnect/rescue-exception path. Serial control survived, terminal
+CPU owners drained automatically and an unassisted reboot restored a readable
+prompt. Four graphical checks were confirmed by the operator. No physical
+address switch was attempted; SWITCH still has only RAM-model callers.
+
+The 453,200-byte update committed and booted through COM7 at 115200 8N1. A second
+loader boot verified the persisted target hash before advancing the host base;
+the V56 baseline remains preserved. Six DATA retransmissions recovered, with no
+error replies; their cause remains unresolved. Updater sessions are separate
+from the ten graphics sessions/66 requests: 70,109 RX/777 TX bytes, all accounted
+by exact response spans, 120 register loads and four existing plane stores.
+Primary needed two polls and rescue one, within the unchanged 64-poll limit.
+All 1,765 sealed software files/654 source fingerprints matched before two public
+evidence updates; 652 other source inputs, production code, payloads, review
+facts and ABIs are unchanged. The earlier concurrent QEMU shell failure remains
+recorded separately; the isolated unchanged-image deep suite passed. Prior
+DP/vertical fault matrices retain their original image scope. Final monitor is
+stage 0, power ready, CPU pins 0/device pin 1; COM7 released. Inter-session gaps,
+USB byte readback, physical VRAM allocation/address switching/completion,
+hardware reset/DMA isolation and UEFI-independent initialization remain outside
+this result. Evidence: `build/rx570-switch-v57/hardware/validation.json`.
+
+
+## Display memory-user inventory
+
+`test-polaris-surfaces` checks all six primary/secondary/cursor routes, stable
+samples, bounded ranges and unresolved active layouts. The production capture
+controller runs 723 fresh-process CPU cases covering all 272 failed-load and
+all-ones positions, 130 changed sample words, CRTC brackets, cleanup failures
+and shared no retry. `test-polaris-mmio` checks all 126 semantic selector routes,
+17 admission/identity/PTE refusals and held cleanup with no new mapping or store.
+The pinned audit compares all selectors with DCE11.2 definitions and checks the
+conservative cursor bound. The decoder cases also run in `test display-probe`.
+See [the capture contract](POLARIS_SURFACES.md).
+
+Neither host doubles nor QEMU qualify positive GPU access. Physical acceptance
+needs the exact image, independent serial capture, checked cleanup, readable
+monitor confirmation and controlled reboot. Prior native write/recovery results
+retain their original image scope.
+
+
+## V58 surface inventory hardware evidence
+
+V58 was installed over COM7 and independently hash-verified on another loader
+boot on 2026-12-01. The previous snapshot is preserved. The three hardware
+sessions contain 28 requests, 54,297 RX and 391 TX bytes, with exact response
+spans for every received byte. The capture has all 272 ordered raw read records,
+two identical pipe/memory samples and stable CRTC brackets, with zero GPU stores.
+
+Only pipe 0 is running. Pipes 0 and 1 retain primary and secondary addresses
+`0xF400000000`, each describing the existing 3 MiB surface; pipe 1 is stopped.
+All six hardware cursors are disabled. Stopped pipes 2–5 retain graphics-enable
+bits but have unsupported/zero geometry, so their unresolved mask is `0x3C`.
+These sampled flags cannot establish complete exclusions or free VRAM.
+
+There is a **221-byte gap in pipe 1's decoded text**: six field lines and two
+complete range lines are missing or partial. Their values are present in the
+complete raw read ledger. Independent reconstruction agrees with every received
+field and complete range line; it does not turn absent text into captured output.
+The local UART reported zero drops/timeouts; the cause is unknown. Both versions
+and the gap finding are preserved. This is raw-inventory acceptance with a
+recorded reporting limitation, not a byte-perfect console qualification.
+
+The actual Ring3 RAM regression, checked CPU cleanup, serial commands and shared
+no-retry passed. The operator confirmed readable output after capture and a
+readable controlled reboot without intervention. The final firmware monitor is
+at stage 0, power ready, CPU pins 0/permanent device pin 1; COM7 is released.
+No native physical write test was repeated in this pass. Earlier write/recovery
+matrices retain their own image scope.
+
+All 1,123 software artifacts, 663 source fingerprints, three private documents
+and both previous seals matched after execution, before two public evidence
+updates. Updater sessions are recorded separately; inter-session gaps and USB
+byte readback are excluded. Evidence:
+`build/rx570-surfaces-v58/hardware/validation.json` and
+`build/rx570-surfaces-v58/hardware/decoded-report-gap.json`.
+
+Physical VRAM ownership, scratch placement, non-display clients, completion/reuse,
+independent initialization and the decoded-text gap remain open.
+
+V59 adds `test-polaris-surface-record` and the kernel display-probe retained
+snapshot test. Production C/Python CRC agreement,corruption/alias/replay refusal,
+RAM-only chunk queries,loss/truncation/bitflip/identity/duplicate recovery,
+bounded retries,metadata drift,no replacement and fragmented TCP passed. All
+25 host suites,14 source audits and four QEMU configurations passed (normal89/89;
+deep89/89/612). Original physical capture/export/cleanup/reboot acceptance pending.
+Software evidence:`build/rx570-record-v59/validation.json`.
+
+V59 physical acceptance passed: compatible serial install and independent persisted
+status; production record test and actual Ring3 RAM regression; one 272-load/zero-store
+capture; two identical CRC-checked 1,088-byte RAM exports matching the complete raw
+ledger; no replay; CPU cleanup/serial control and record absence after a readable
+unassisted reboot. The initial concurrent deep QEMU run timed out; an isolated unchanged-image rerun
+passed. Cause and general repeatability remain unresolved. No native physical
+write matrix was repeated. V58 evidence and
+its unexplained decoded-text gap remain preserved. Evidence:
+`build/rx570-record-v59/hardware/validation.json`.
+
+V60 adds `test-polaris-memory-plan` and the display-probe exclusion-union check.
+All 21 sources, merged provenance, page rounding, outside-aperture ranges,
+unresolved surfaces, changed engine samples, alias refusal and 32 independent
+page oracles pass. Archival V50/V54/V59/ROM replay gives blockers 0x3F, unresolved
+pipes 0x3C and no candidate; these separate boots do not establish live ownership.
+All 26 host suites, 14 audits and four QEMU configurations passed (normal 89/89;
+deep 89/89 with 612 iterations). No new GPU access or physical provider is added.
+Software evidence: `build/rx570-plan-v60/validation.json`.
+
+V60 original-board RAM acceptance passed after serial installation and independent
+persisted status verification: the combined exclusion test, existing ROM, Program,
+display and native/rescue RAM regressions, CPU cleanup, serial diagnostics and a
+readable unassisted reboot. No new GPU MMIO reads or stores were performed, and
+the physical write matrix was not repeated. Archival replay across separate boots
+still grants no live ownership. Evidence: `build/rx570-plan-v60/hardware/validation.json`.
+
+V61 adds `test-polaris-inventory` and the joint inventory check in
+`test display-probe`: 342 selectors, 1,027 collector failure boundaries, 720
+fresh-process production-controller cases and 128 combined-mode surface/VGA
+routes. All 27 host suites, 15 pinned audits and four QEMU runs passed (normal
+89/89; deep 89/89 with 612 iterations). The new command refuses unqualified QEMU
+GPUs and malformed arguments before IO. Existing payloads and ABIs are unchanged.
+Matched physical capture is pending. Two initial final-image focused/multi commands
+timed out in existing native fault tests; unchanged-image isolated repetitions
+passed. Cause and repeatability remain unresolved; failures are preserved in
+`initial-final-image-timeouts`. No timeout/race fix is claimed. Initial harness link failures and rejected
+test callback relocations are preserved in the software evidence; V59 timeout
+evidence retains its original scope. Evidence: `build/rx570-inventory-v61/validation.json`.
+
+V61 original-board acceptance passed: one joint342-load/zero-store capture and
+checked cleanup; 335 complete raw words plus seven explicitly reconstructed equal-pair words saved to a CRC-checked 1,368-byte binary; exact production
+decoder replay against the captured ROM; shared no-retry; RAM regressions; serial
+control and readable unassisted reboot. All ownership/completion/client/scratch
+blockers remain. Evidence: `build/rx570-inventory-v61/hardware/validation.json`.
+
+V62 adds immutable joint RAM record/export checks to `test-polaris-inventory`
+and `test display-probe`:22chunks including the six-word tail,342 single-word
+corruptions,12 damaged-transfer cases,fragmented TCP and bounded RAM-only retries.
+All720 controller cases now check publish-after-cleanup and empty-on-failure;
+the default build links no GPU/assignment symbols and refuses all data queries.
+All27 host suites,15pinned audits and four QEMU configurations passed(normal89/89;
+deep89/89/612). Native gates/payloads/ABIs are unchanged. Matched physical RAM
+retrieval is pending. V61 raw loss/reconstruction and initial QEMU timeouts retain
+their original scope;no transport or timeout fix is claimed. Evidence:
+`build/rx570-inventory-data-v62/validation.json`.
+
+V62 physical acceptance passed:one342-load/zero-store capture,checked cleanup,
+two identical1368-byte RAM exports(all342words,no reconstruction),one deliberately
+host-masked tail response recovered with a RAM-only retry,exact production replay,
+shared no-retry,RAM regressions and readable unassisted reboot. Record empty after
+reboot;COM7released. Original native/DP/vertical physical write matrices were not
+repeated. V61 transport-loss and native fault-test timeout findings retain their
+original scope. Evidence:`build/rx570-inventory-data-v62/hardware/validation.json`.
+
+
+V63 adds `test-polaris-stop`: a kernel proposal from the complete joint record
+and an unlinked Ring3 CPU sequencing model for four stopped graphics planes.
+Tests cover 372 simulated-read failure/changed/all-ones boundaries, 377 admission
+failures, errors before/after each of four zero stores, all update-bit positions,
+active configuration changes, output aliases and consumed-state replay refusal.
+The existing V62 binary/ROM replay produces mask `0x3c` and retains blockers
+`0x3f`; update witnesses in that replay are synthetic. `test display-probe`
+includes the new kernel proposal test. There is no physical stop provider or
+new GPU access. See [the contract](POLARIS_STOP.md) and
+`build/rx570-stop-plan-v63/validation.json` for final validation results.
+
+
+V63 validation passed: 28 host suites, 16 pinned-source audits and four final-image
+QEMU configurations (normal: 89/89; deep: 89/89 with 612 iterations). All 27 payload
+files, including 21 userspace executables, and the existing physical paths match V62, apart
+from the added profile description and kernel proposal/model test. The stop
+model compiles for the freestanding target with no runtime helpers and remains
+absent from all normal executables. The initial new-fixture link failure and
+model-schema test failure are preserved in the software execution notes.
+
+Original-board CPU acceptance passed on 2026-12-02 after serial installation and
+independent persisted-hash verification: the kernel proposal fixtures, existing
+Program/display/native-rescue RAM regressions, CPU cleanup, serial control and a
+readable unassisted reboot. Two kernel sessions used 21 requests,
+34951 RX/299 TX bytes, zero GPU control-register loads
+or stores. Ordinary console framebuffer writes continue. Canonical installed
+bundle: `820b0a17457e4c5f47a00d525ad03ca87721ee5c5b478a51e498580978189de5`.
+This tests CPU behavior on the target; physical stop execution and its missing
+power/update/exclusive/recovery/drain witnesses remain unqualified. Existing
+native/DP/vertical write matrices retain their earlier image scope. V61/V62
+loss/retransmission and native fault-test timeout findings remain unresolved.
+Evidence: `build/rx570-stop-plan-v63/validation.json` and
+`build/rx570-stop-plan-v63/hardware/validation.json`.
+
+V64 adds `test-polaris-pipe-state`: 84 ordered diagnostic reads, every read and
+admission failure boundary, per-pipe power/update change flags, immutable RAM
+record corruption and alias refusals. The host controller runs 206 fresh-process
+cases including all failed/all-ones loads and preparation/cleanup failures.
+Independent CRC, damaged transfers, bounded RAM retries and fragmented TCP are
+covered by the exporter tests. `test-polaris-mmio` checks 42 independently
+calculated routes and 24 mode/context/leaf refusals with no new PTE or store.
+The pinned audit compares the compiled schedule with DCE11.2 definitions.
+`test display-probe` includes the pure tests. See
+[the observation contract](POLARIS_PIPE_STATE.md). Physical acceptance is pending;
+this pass does not qualify power encodings, GPU stopping or owned VRAM.

@@ -11,7 +11,8 @@ static const PolarisHardwareProfile rx570_gigabyte_dp={
  .pipeline={.pipe=0,.crtc_control=0x80410311U,.target_vtotal=1132,.vertical_control=0x11,
   .original_vertical={0,0,0},.vertical_report_head=0x10000ULL,
   .vertical_report_tail={0,0x46C00000000ULL,0x46C00000000ULL,0x46C00000001ULL,0x1100000002ULL,2,0,1}},
- .dp={.original={0x10201U,0,0x01000000U,0,2},.page=0x13000}
+ .dp={.original={0x10201U,0,0x01000000U,0,2},.page=0x13000},
+ .stop={.target_mask=0x3C,.stopped_crtc=0x80400310U}
 };
 const PolarisHardwareProfile *polaris_profile_qualified(void){return &rx570_gigabyte_dp;}
 bool polaris_profile_valid(const PolarisHardwareProfile *p){return p==&rx570_gigabyte_dp;}

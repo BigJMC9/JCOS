@@ -10,7 +10,10 @@ static int tamper=-1;
 static bool payload_bit;
 static u64 target_gpu=0xF400000000ULL;
 static bool described;
-typedef struct {PolarisProgramGate gate;u32 requests,reads,writes,waits,frame;bool denied;} Model;
+static bool switching;
+static u64 current_gpu=0xABCDEF0000ULL;
+static int fail_at=-1;
+typedef struct {PolarisProgramGate gate;u64 live;u32 requests,reads,writes,waits,frame,io_attempts;bool denied;} Model;
 static Model m;
 static PolarisProgramPlan plan(void) {
  PolarisProgramPlan p;memset(&p,0,sizeof(p));
@@ -24,10 +27,10 @@ static PolarisProgramPlan plan(void) {
 }
 static bool admitted(void *p){return !((Model*)p)->denied;}
 static bool read_io(void *p,PolarisRebindRead f,u32 *v) {
- Model *s=p;++s->reads;
+ Model *s=p;++s->reads;if((int)s->io_attempts++==fail_at)return false;
  switch(f){
- case POLARIS_REBIND_LOW:*v=(u32)target_gpu^(mode==5?1U:0U);break;
- case POLARIS_REBIND_HIGH:*v=(u32)(target_gpu>>32);break;
+ case POLARIS_REBIND_LOW:*v=(u32)s->live^((mode==5 || (mode==7&&s->writes==2))?1U:0U);break;
+ case POLARIS_REBIND_HIGH:*v=(u32)(s->live>>32)^(mode==6?1U:0U);break;
  case POLARIS_REBIND_CRTC:*v=0x80410311;break;
  case POLARIS_REBIND_UPDATE:*v=mode==1&&!s->waits&&s->writes?POLARIS_GRPH_SURFACE_UPDATE_PENDING_MASK:0;break;
  case POLARIS_REBIND_FLIP:*v=0x20;break;
@@ -39,9 +42,11 @@ static bool read_io(void *p,PolarisRebindRead f,u32 *v) {
  return true;
 }
 static bool write_io(void *p,PolarisDisplayRegister f,u32 v){
- Model *s=p;CHECK(s->writes<2 && f==(s->writes?POLARIS_REG_PRIMARY_LOW:POLARIS_REG_PRIMARY_HIGH) && v==(s->writes?(u32)target_gpu:(u32)(target_gpu>>32)));++s->writes;return true;
+ Model *s=p;CHECK(s->writes<2 && f==(s->writes?POLARIS_REG_PRIMARY_LOW:POLARIS_REG_PRIMARY_HIGH) && v==(s->writes?(u32)target_gpu:(u32)(target_gpu>>32)));
+ s->live=s->writes?(s->live&0xFFFFFFFF00000000ULL)|v:((u64)v<<32)|(u32)s->live;
+ ++s->writes;return (int)s->io_attempts++!=fail_at;
 }
-static bool wait_io(void *p){++((Model*)p)->waits;return true;}
+static bool wait_io(void *p){Model *s=p;++s->waits;return (int)s->io_attempts++!=fail_at;}
 static int exchange(void *p,JcosU32 operation,JcosU32 field,JcosU32 value,JcosU32 *out){
  Model *s=p;u64 tag=POLARIS_REBIND_TAG(s->requests+1,operation,field),payload=value;
  bool corrupt=(int)s->requests==tamper;++s->requests;
@@ -54,15 +59,20 @@ static int exchange(void *p,JcosU32 operation,JcosU32 field,JcosU32 value,JcosU3
  return ok;
 }
 static int run(void){
- memset(&m,0,sizeof(m));m.frame=mode==2?0xFFFFF9:100;
- PolarisProgramPlan p=plan();CHECK((described?polaris_program_gate_init_target(&m.gate,&p):polaris_program_gate_init(&m.gate,&p))&&p.consumed);
+ memset(&m,0,sizeof(m));m.frame=mode==2?0xFFFFF9:100;m.live=switching?current_gpu:target_gpu;
+ PolarisProgramPlan p=plan();CHECK((switching?polaris_program_gate_init_switch(&m.gate,&p,current_gpu):described?polaris_program_gate_init_target(&m.gate,&p):polaris_program_gate_init(&m.gate,&p))&&p.consumed);
  PolarisUserProgramIo io={&m,exchange};u32 delta=~0U;
- int ok=described?polaris_user_program_target(&io,target_gpu,0x20,&delta):polaris_user_program(&io,0x20,&delta);
- CHECK(m.writes<=2&&m.gate.result.write_attempts==m.writes&&m.gate.result.reads==m.reads);
+ int ok=switching?polaris_user_program_switch(&io,current_gpu,target_gpu,0x20,&delta):described?polaris_user_program_target(&io,target_gpu,0x20,&delta):polaris_user_program(&io,0x20,&delta);
+ CHECK(m.writes<=2&&m.gate.result.write_attempts==m.writes&&m.gate.result.reads<=m.reads);
  if(ok){CHECK(m.gate.result.complete&&delta==m.gate.result.frame_delta&&delta>=2&&delta<=512);
   u32 out=1;PolarisProgramIo k={&m,admitted,write_io,read_io,wait_io};unsigned before=m.reads;
   CHECK(!polaris_program_gate_step(&m.gate,&k,1,0,&out)&&!out&&m.reads==before);}
- else CHECK(!delta);
+ else {CHECK(!delta);
+  if(m.gate.poisoned){
+   u32 out=1,before=m.reads+m.writes+m.waits;PolarisProgramIo k={&m,admitted,write_io,read_io,wait_io};
+   CHECK(!polaris_program_gate_step(&m.gate,&k,POLARIS_REBIND_TAG(m.requests+1,POLARIS_REBIND_READ,0),0,&out)&&!out&&before==m.reads+m.writes+m.waits);
+  }
+ }
  return ok;
 }
 int main(void){
@@ -88,5 +98,26 @@ int main(void){
   PolarisProgramGate g;CHECK(!polaris_program_gate_init_target(&g,&p)&&p.consumed);
  }
  puts("PASS: four staged 40-bit target addresses,nonzero low/high words;1024 additional request corruptions refused;fixed physical entry still rejects every staged address;invalid address bounds refused;no IO authority.");
+ switching=true;
+ for(unsigned n=0;n<4;++n){
+  target_gpu=targets[n];current_gpu=targets[(n+1)%4];
+  for(mode=0;mode<8;++mode){CHECK(run()==(mode<3));
+   if(mode==3)CHECK(m.gate.result.polls==64&&m.waits==63&&m.requests==POLARIS_REBIND_MESSAGES);
+   if(mode==5||mode==6)CHECK(!m.writes&&m.live==current_gpu);
+   if(mode==7)CHECK(m.writes==2&&!m.gate.result.complete);
+  }
+  mode=0;
+  for(fail_at=0;fail_at<16;++fail_at){CHECK(!run()&&m.gate.poisoned&&m.io_attempts==(u32)fail_at+1);}
+  fail_at=-1;
+  for(tamper=0;tamper<16;++tamper)for(bit=0;bit<64;++bit)for(unsigned which=0;which<2;++which){payload_bit=which!=0;CHECK(!run());}
+  tamper=-1;
+ }
+ for(unsigned n=0;n<4;++n){
+  u64 invalid=n==0?0:n==1?target_gpu:n==2?1ULL<<40:0x1234567801ULL;
+  PolarisProgramPlan p=plan();PolarisProgramGate g;CHECK(!polaris_program_gate_init_switch(&g,&p,invalid)&&p.consumed);
+  PolarisUserProgramIo io={&m,exchange};unsigned before=m.requests;u32 delta=~0U;
+  CHECK(!polaris_user_program_switch(&io,invalid,target_gpu,0x20,&delta)&&!delta&&m.requests==before);
+ }
+ puts("PASS: distinct current/destination transitions across four address pairs;pre-store source checks,posted destination checks,pending/wrap/64-poll exhaustion;64 ambiguous IO failures and8192 request corruptions;no replay or storage-retirement authority.");
  return 0;
 }

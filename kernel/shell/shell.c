@@ -15,6 +15,9 @@
 #include "polaris_reservation.h"
 #include "polaris_vm.h"
 #include "polaris_engine.h"
+#include "polaris_surfaces.h"
+#include "polaris_inventory.h"
+#include "polaris_pipe_state.h"
 #include "framebuffer.h"
 #include "pmm.h"
 #include "vmm.h"
@@ -5725,6 +5728,21 @@ static void command_polaris_vtotal(const char *args){
 }
 static void command_polaris_stream(void) { polaris_stream_capture_run(g_boot); }
 static void command_polaris_memory(void) { polaris_memory_map_capture(g_boot); }
+static void command_polaris_inventory(const char *args) {
+    if(args && *args){terminal_writeln("USAGE: polaris-inventory");return;}
+    polaris_inventory_capture(g_boot);
+}
+static void command_polaris_surfaces(const char *args) {
+    if(args && *args){terminal_writeln("USAGE: polaris-surfaces");return;}
+    polaris_surfaces_capture(g_boot);
+}
+static void command_polaris_surfaces_data(const char *args) { polaris_surfaces_data(args); }
+static void command_polaris_inventory_data(const char *args) { polaris_inventory_data(args); }
+static void command_polaris_pipe_state(const char *args) {
+    if(args && *args){terminal_writeln("USAGE: polaris-pipe-state");return;}
+    polaris_pipe_state_capture(g_boot);
+}
+static void command_polaris_pipe_state_data(const char *args) { polaris_pipe_state_data(args); }
 static void command_polaris_engine(const char *args) {
     if(args && *args){terminal_writeln("USAGE: polaris-engine");return;}
     polaris_engine_capture(g_boot);
@@ -6556,7 +6574,7 @@ static void command_usershell(void) {
 
 static void command_fault(void) { __asm__ volatile ("ud2"); }
 
-#define SHELL_COMMAND_CAPACITY 96U
+#define SHELL_COMMAND_CAPACITY 128U
 #define SHELL_LOCAL_TEST_CAPACITY 32U
 #define SHELL_SUITE_FAILURE_CAPACITY 128U
 #define SHELL_SUITE_FAILURE_TEXT_CAPACITY 96U
@@ -6711,6 +6729,12 @@ static void shell_registry_init(void) {
     shell_add_command("polaris-vtotal","polaris-vtotal [fault1|fault2|fault3|rescue-fault1|rescue-fault2|rescue-fault3]","fixed vertical writes; explicit interrupted-primary or rescue diagnostics",SHELL_GROUP_HARDWARE,0,command_polaris_vtotal,true);
     shell_add_command("polaris-stream", "polaris-stream", "read-only DP stream/FIFO/update capture; shared one-attempt budget", SHELL_GROUP_HARDWARE, command_polaris_stream, 0, true);
     shell_add_command("polaris-memory", "polaris-memory", "read-only VRAM size/aperture capture; shared one-attempt budget", SHELL_GROUP_HARDWARE, command_polaris_memory, 0, true);
+    shell_add_command("polaris-inventory", "polaris-inventory", "one bounded joint memory/VM/engine/surface observation; no allocation", SHELL_GROUP_HARDWARE, 0, command_polaris_inventory, true);
+    shell_add_command("polaris-inventory-data", "polaris-inventory-data [0..21]", "retrieve retained joint RAM snapshot with CRC32; no GPU access", SHELL_GROUP_HARDWARE, 0, command_polaris_inventory_data, true);
+    shell_add_command("polaris-pipe-state", "polaris-pipe-state", "read-only pipe power/update observation; shared one-attempt budget", SHELL_GROUP_HARDWARE, 0, command_polaris_pipe_state, true);
+    shell_add_command("polaris-pipe-state-data", "polaris-pipe-state-data", "retrieve retained pipe-state RAM record with CRC32; no GPU access", SHELL_GROUP_HARDWARE, 0, command_polaris_pipe_state_data, true);
+    shell_add_command("polaris-surfaces", "polaris-surfaces", "read-only six-pipe surface/cursor inventory; no VRAM access", SHELL_GROUP_HARDWARE, 0, command_polaris_surfaces, true);
+    shell_add_command("polaris-surfaces-data", "polaris-surfaces-data [0..16]", "retrieve retained RAM snapshot with CRC32; no GPU access", SHELL_GROUP_HARDWARE, 0, command_polaris_surfaces_data, true);
     shell_add_command("polaris-engine", "polaris-engine", "read-only CP/RLC/SDMA snapshots; no halt, reset or allocation", SHELL_GROUP_HARDWARE, 0, command_polaris_engine, true);
     shell_add_command("polaris-vm", "polaris-vm", "read-only inherited VM configuration; no table walk or allocation", SHELL_GROUP_HARDWARE, 0, command_polaris_vm, true);
     shell_add_command("polaris-reserve", "polaris-reserve", "read-only pre-OS exclusion/candidate plan; allocation refused", SHELL_GROUP_HARDWARE, command_polaris_reserve, 0, true);

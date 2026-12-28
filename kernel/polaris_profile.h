@@ -24,6 +24,8 @@ typedef struct {
  u64 vertical_report_head,vertical_report_tail[8];
 } PolarisPipelineProfile;
 typedef struct {u32 original[5],page;} PolarisDpProfile;
+/* Description for a RAM-only stop proposal; no physical write provider. */
+typedef struct {u32 target_mask,stopped_crtc;} PolarisStopProfile;
 
 typedef struct {
  u32 id,dce_version;
@@ -32,6 +34,7 @@ typedef struct {
  PolarisAccessProfile access;
  PolarisPipelineProfile pipeline;
  PolarisDpProfile dp;
+ PolarisStopProfile stop;
 } PolarisHardwareProfile;
 typedef enum {
  POLARIS_SURFACE_QUALIFIED=1,

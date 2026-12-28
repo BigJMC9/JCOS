@@ -30,6 +30,10 @@
  * words1=width|(height<<32),2=stridePixels|(format<<32),3=backingBytes.
  * Reply words2=LAYOUT,3=checked requiredBytes;no address or new GPU authority. */
 #define POLARIS_NATIVE_LAYOUT 15ULL
+/* Staged target only: observationID,currentGPUAddress,reserved0.
+ * Destination remains the immutable startup address. This additive entry does
+ * not grant physical IO, storage ownership or device retirement. */
+#define POLARIS_NATIVE_SWITCH 16ULL
 #define POLARIS_NATIVE_REPLY 0x504E4154ULL
 #define POLARIS_NATIVE_ROLE_PRIMARY 1U
 #define POLARIS_NATIVE_ROLE_RESCUE 2U
@@ -40,6 +44,7 @@
  * STEP: header,observationID,index,reserved0 -> header,incarnation,tag,value.
  * PING: header,challenge,reserved0,reserved0 -> header,incarnation,role,challenge.
  * EXECUTE: header,observationID,0,0 -> finite reverse broker conversation.
+ * SWITCH: header,observationID,currentGPUAddress,0 -> staged address transition.
  * DRAW: header,role,reserved0,reserved0; only after independent completion and exclusive RW lease.
  * TEST_FAULT/TEST_SPIN: header,role,0,0 -> header,incarnation,op,role,
  * then fault/spin without returning to receive. Private diagnostic ACK only.

@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "constituent_reviews": [
+    "POLARIS_SURFACES_REVIEW.json",
+    "POLARIS_ENGINE_REVIEW.json",
+    "POLARIS_VM_REVIEW.json",
+    "POLARIS_RESERVATION_REVIEW.json",
+    "POLARIS_MEMORY_MAP_REVIEW.json"
+  ],
+  "scope": "Original 1002:67DF EF/1458:2310 only; explicit kernel diagnostic; existing reviewed selectors; eleven existing RO/NX/UC leaves; no GPU stores",
+  "load_attempts": 342,
+  "sample_words": 165,
+  "selector_counts": [
+    12,
+    8,
+    50,
+    16,
+    4,
+    252
+  ],
+  "schedule": "Six CRTC controls; twice memory4,VM25,engine8,VGA/viewport2,surfaces126; six CRTC controls",
+  "prefix_policy": "Exact single CRTC0 before memory; valid memory before VM; disabled contexts and zero bases before engines; second memory/VM prefixes match first",
+  "safety_assumptions": [
+    "Operational inherited DCE/GMC/GC/SDMA register domains",
+    "No reset, power transition or hotplug",
+    "Independent COM7 control; interrupts and preemption enabled",
+    "Two-second software admission is not a bus-transaction timeout"
+  ],
+  "new_register_selectors": [],
+  "new_register_stores": [],
+  "limits": [
+    "One shared observation window, not an atomic snapshot",
+    "Matching endpoints do not prove stability between reads",
+    "No engine stop, DMA isolation, complete memory-client inventory or completion proof",
+    "No live scratch ownership, physical allocation or free/reuse authority"
+  ],
+  "physical_status": "PASS V61 original-board joint342-load/zero-store capture,cleanup,no-retry,CRC-checked seven-word erasure reconstruction/replay,serial/readable reboot;raw loss unresolved",
+  "record_crc": "IEEE CRC32 over exactly342 explicit little-endian words after complete capture,cleanup and decode;transfer damage detection only",
+  "physical_observation": {
+    "date": "2026-12-01",
+    "canonical_bundle_sha256": "01af6ef1f67cec01b05fd4d240be6d274373ec98336768605384a7f746dc9796",
+    "evidence": "build/rx570-inventory-v61/hardware/validation.json",
+    "record_binary_sha256": "808f80b401388d4aab7a792c666c732b443209515b4072bd117f4fd40c1d3927",
+    "record_crc32": 858802206,
+    "direct_raw_words": 335,
+    "reconstructed_word_indices": [
+      238,
+      239,
+      240,
+      241,
+      242,
+      243,
+      244
+    ],
+    "transport_loss_cause_unresolved": true,
+    "register_loads": 342,
+    "register_stores": 0,
+    "blockers": 63,
+    "unresolved_pipes": 60,
+    "candidate_bytes": 0,
+    "ownership_or_completion_proven": false,
+    "physical_allocator_provider": false
+  },
+  "retained_ram_format": {
+    "version": 1,
+    "words": 342,
+    "chunks": 22,
+    "chunk_words": 16,
+    "final_chunk_words": 6,
+    "publish": "Once after complete capture,checked cleanup and successful decode;fixed-address kernel storage;UP monitor serialization",
+    "query": "polaris-inventory-data [0..21];RAM only;cannot reopen capture or reset attempted guard",
+    "chunk_crc": "IEEE CRC32 over LE32 index,count,record CRC,then payload words",
+    "export": "New output directory;metadata before/after;chunk and full CRC checks;maximum3 attempts per RAM query;no reconstruction or GPU commands",
+    "physical_status": "PASS V62 original-board342-load/zero-store capture,two checked RAM exports,zero reconstruction,host-only loss injection/retry,cleanup,no-retry,RAM regression and readable unassisted reboot"
+  },
+  "v62_physical_observation": {
+    "date": "2026-12-01",
+    "canonical_bundle_sha256": "bc18d84e2f2f5204759c64699538807c6f79f9dc3c523c03961d5544624a4a44",
+    "evidence": "build/rx570-inventory-data-v62/hardware/validation.json",
+    "record_sha256": "808f80b401388d4aab7a792c666c732b443209515b4072bd117f4fd40c1d3927",
+    "record_crc32": 858802206,
+    "retained_words_received": 342,
+    "reconstructed_words": 0,
+    "exports": 2,
+    "export_queries": [
+      24,
+      25
+    ],
+    "host_masked_tail_responses": 1,
+    "raw_capture_rows_present": 337,
+    "register_loads": 342,
+    "register_stores": 0,
+    "blockers": 63,
+    "unresolved_pipes": 60,
+    "candidate_bytes": 0,
+    "ownership_or_completion_proven": false,
+    "physical_allocator_provider": false
+  }
+}

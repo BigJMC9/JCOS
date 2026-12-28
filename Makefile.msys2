@@ -839,3 +839,33 @@ test-polaris-vm:
 .PHONY: test-polaris-engine
 test-polaris-engine:
 	$(PYTHON) tools/test_polaris_engine.py --cc $(CLANG) --build-dir $(BUILD)/engine-host
+
+.PHONY: test-polaris-surfaces
+test-polaris-surfaces:
+	$(PYTHON) tools/test_polaris_surfaces.py --cc $(CLANG) --build-dir $(BUILD)/surfaces-host
+
+.PHONY: test-polaris-surface-record
+test-polaris-surface-record:
+	$(PYTHON) tools/test_polaris_surface_record.py --cc $(CLANG) --build-dir $(BUILD)/surface-record-host
+
+$(BUILD)/kernel/polaris_link_capture.o $(BUILD)/kernel/polaris_surface_record.o $(BUILD)/kernel/tests/polaris_surface_record_test.o: kernel/polaris_surface_record.h kernel/polaris_surfaces.h
+$(BUILD)/kernel/tests/display_probe_test.o: kernel/tests/polaris_surface_record_test.h
+
+.PHONY: test-polaris-memory-plan
+.PHONY: test-polaris-inventory
+test-polaris-inventory:
+	$(PYTHON) tools/test_polaris_inventory.py --cc $(CLANG) --build-dir $(BUILD)/inventory-host
+
+.PHONY: test-polaris-stop
+.PHONY: test-polaris-pipe-state
+test-polaris-pipe-state:
+	$(PYTHON) tools/test_polaris_pipe_state.py --cc $(CLANG) --build-dir $(BUILD)/pipe-state-host
+
+test-polaris-stop:
+	$(PYTHON) tools/test_polaris_stop.py --cc $(CLANG) --build-dir $(BUILD)/stop-host
+
+test-polaris-memory-plan:
+	$(PYTHON) tools/test_polaris_memory_plan.py --cc $(CLANG) --build-dir $(BUILD)/memory-plan-host
+
+$(BUILD)/kernel/polaris_memory_plan.o $(BUILD)/kernel/tests/polaris_memory_plan_test.o: kernel/polaris_memory_plan.h kernel/polaris_reservation.h kernel/polaris_surfaces.h kernel/polaris_engine.h
+$(BUILD)/kernel/tests/display_probe_test.o: kernel/tests/polaris_memory_plan_test.h

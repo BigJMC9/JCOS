@@ -200,6 +200,7 @@ static bool imported_backing_cpu_lifetimes(void){
     CHECK(!scanout_memory_backing_init(&backing,4096,4095,true));
     CHECK(!scanout_memory_backing_init(&backing,~4095ULL,4096,true));
     CHECK(scanout_memory_backing_init(&backing,0x50000000,0x300000,true));
+    CHECK(!scanout_memory_backing_release(&backing));
     CHECK(!scanout_memory_backing_init(&backing,0x50000000,0x300000,true));
     CHECK(scanout_memory_backing_init(&other,0x60000000,4096,false));
     k_memcpy(&moved,&backing,sizeof(moved));CHECK(!scanout_memory_backing_valid(&moved));
@@ -225,15 +226,62 @@ static bool imported_backing_cpu_lifetimes(void){
     for(u32 n=0;n<63;++n){CHECK(scanout_memory_cpu_release(&leases[n],17+n));CHECK(!scanout_memory_cpu_release(&leases[n],17+n));}
     CHECK(scanout_memory_lookup(&backing.arena,backing.block,&v) && !v.cpu_pins && v.device_pins==1);
     CHECK(!scanout_memory_free(&backing.arena,backing.block) && !scanout_memory_destroy(&backing.arena));
+    CHECK(!scanout_memory_backing_release(&backing));
     CHECK(!scanout_memory_unpin(&backing.arena,backing.block,backing.device_pin,SCANOUT_MEMORY_DEVICE_PIN,backing.arena.id));
     /* Disposal belongs only to this synthetic metadata fixture. */
     k_memset(&backing,0,sizeof(backing));k_memset(&other,0,sizeof(other));k_memset(&moved,0,sizeof(moved));
     return true;
 }
+static bool owned_backing_cpu_lifetimes(void){
+    /* Synthetic range only; physical ownership is supplied by the provider,
+     * never inferred by the backing constructor or this arithmetic test. */
+    static ScanoutMemoryBacking owned,saved,moved;
+    ScanoutMemoryCpuLease leases[64],stale,extra;ScanoutMemoryView v;u64 device;
+    k_memset(&owned,0,sizeof(owned));k_memset(leases,0,sizeof(leases));k_memset(&extra,0,sizeof(extra));
+    CHECK(!scanout_memory_backing_release(0) && !scanout_memory_backing_release(&owned));
+    CHECK(!scanout_memory_backing_init_owned(&owned,0,4096,false));
+    CHECK(!scanout_memory_backing_init_owned(&owned,4097,4096,false));
+    CHECK(!scanout_memory_backing_init_owned(&owned,4096,4095,false));
+    CHECK(!scanout_memory_backing_init_owned(&owned,~4095ULL,4096,false));
+    CHECK(empty(&owned,sizeof(owned)));
+    CHECK(scanout_memory_backing_init_owned(&owned,0x60000000,8192,false));
+    CHECK(!scanout_memory_backing_init_owned(&owned,0x60000000,8192,false));
+    u64 arena=owned.arena.id,block=owned.block;
+    CHECK(scanout_memory_lookup(&owned.arena,block,&v) && v.origin==SCANOUT_MEMORY_OWNED && !v.cpu_pins && !v.device_pins && !owned.device_pin);
+    k_memcpy(&moved,&owned,sizeof(moved));CHECK(!scanout_memory_backing_release(&moved));
+    CHECK(!scanout_memory_cpu_acquire(&owned,0x60000000,4096,true,17,&extra));
+    CHECK(!scanout_memory_cpu_acquire(&owned,0x60001000,8192,false,17,&extra));
+    for(u32 n=0;n<64;++n)CHECK(scanout_memory_cpu_acquire(&owned,0x60000000,4096,false,17+n,&leases[n]));
+    CHECK(!scanout_memory_cpu_acquire(&owned,0x60000000,4096,false,17,&extra));
+    k_memcpy(&saved,&owned,sizeof(saved));CHECK(!scanout_memory_backing_release(&owned));
+    for(usize n=0;n<sizeof(owned);++n)CHECK(((u8*)&owned)[n]==((u8*)&saved)[n]);
+    k_memcpy(&stale,&leases[0],sizeof(stale));stale.self=&stale;
+    for(u32 n=0;n<64;++n)CHECK(scanout_memory_cpu_release(&leases[n],17+n));
+    CHECK(scanout_memory_pin(&owned.arena,block,SCANOUT_MEMORY_DEVICE_PIN,99,&device));
+    CHECK(!scanout_memory_backing_release(&owned));
+    CHECK(!scanout_memory_unpin(&owned.arena,block,device,SCANOUT_MEMORY_DEVICE_PIN,98));
+    CHECK(scanout_memory_unpin(&owned.arena,block,device,SCANOUT_MEMORY_DEVICE_PIN,99));
+    CHECK(scanout_memory_backing_release(&owned) && empty(&owned,sizeof(owned)));
+    CHECK(!scanout_memory_backing_release(&owned) && !scanout_memory_cpu_valid(&stale,17));
+    CHECK(scanout_memory_backing_init_owned(&owned,0x60000000,8192,false));
+    CHECK(owned.arena.id!=arena && owned.block!=block && !scanout_memory_cpu_release(&stale,17));
+    CHECK(scanout_memory_cpu_acquire(&owned,0x60000000,4096,false,17,&extra));
+    CHECK(extra.ticket!=stale.ticket && scanout_memory_cpu_valid(&extra,17) && !scanout_memory_cpu_valid(&stale,17));
+    CHECK(scanout_memory_cpu_release(&extra,17) && scanout_memory_backing_release(&owned));
+    CHECK(scanout_memory_backing_init_owned(&owned,0x60000000,8192,false));
+    CHECK(scanout_memory_cpu_acquire(&owned,0x60000000,4096,false,17,&extra));
+    CHECK(scanout_memory_backing_close(&owned) && !scanout_memory_backing_release(&owned));
+    CHECK(scanout_memory_cpu_release(&extra,17));
+    CHECK(!scanout_memory_cpu_acquire(&owned,0x60000000,4096,false,17,&extra));
+    CHECK(!scanout_memory_backing_release(&owned) && scanout_memory_backing_valid(&owned));
+    /* Disposal of synthetic metadata is not a production quarantine release. */
+    k_memset(&owned,0,sizeof(owned));return true;
+}
 bool scanout_memory_contract_test(void){
     failed_line=0;
     bool ok=exclusion_and_alignment() && pins_quarantine_and_imports() &&
-        identities_capacity_and_aliases() && malformed_ledger_refusals() && independent_bitmap_replay() && imported_backing_cpu_lifetimes();
+        identities_capacity_and_aliases() && malformed_ledger_refusals() && independent_bitmap_replay() &&
+        imported_backing_cpu_lifetimes() && owned_backing_cpu_lifetimes();
     /* CPU-only fixture disposal is not a production unquarantine primitive. */
     reset();return ok;
 }
@@ -246,4 +294,6 @@ void scanout_memory_test_run(void){
     terminal_writeln(ok ? "SCANOUT MEMORY LIFETIME TEST: PASS" : "SCANOUT MEMORY LIFETIME TEST: FAILED");
     terminal_writeln(ok ? "IMPORTED BACKING / CPU LEASES / CACHE AND RANGE / PERMANENT DEVICE PIN: PASS" :
         "IMPORTED BACKING / CPU LEASES / CACHE AND RANGE / PERMANENT DEVICE PIN: FAILED");
+    terminal_writeln(ok ? "OWNED BACKING / CPU AND DEVICE PIN REFUSALS / STALE GENERATIONS / QUARANTINE: PASS" :
+        "OWNED BACKING / CPU AND DEVICE PIN REFUSALS / STALE GENERATIONS / QUARANTINE: FAILED");
 }

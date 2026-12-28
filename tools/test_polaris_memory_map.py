@@ -8,13 +8,13 @@ p.add_argument('--build-dir',type=Path,default=Path('build/host-tests'))
 a=p.parse_args();root=Path(__file__).resolve().parent.parent
 out=a.build_dir.resolve();out.mkdir(parents=True,exist_ok=True)
 for name,sources in {
- 'memory-map':['tools/tests/polaris_memory_map_test.c','kernel/tests/polaris_memory_map_test.c'],
- 'memory-capture':['tools/tests/polaris_memory_capture_test.c','kernel/polaris_link_capture.c','kernel/polaris_reservation.c'],
+ 'memory-map':['tools/tests/polaris_memory_map_test.c','kernel/tests/polaris_memory_map_test.c','kernel/polaris_reservation.c'],
+ 'memory-capture':['tools/tests/polaris_memory_capture_test.c','kernel/polaris_link_capture.c','kernel/polaris_pipe_state.c','kernel/polaris_surface_record.c','kernel/polaris_reservation.c'],
 }.items():
  exe=out/(name+('.exe' if os.name=='nt' else ''))
  subprocess.run([a.cc,'-std=c11','-O2','-Wall','-Wextra','-Werror',
   '-ffunction-sections','-fdata-sections','-DJCOS_POLARIS_NATIVE_WRITE=1',
-  '-Ikernel','-Iinclude',*sources,'kernel/polaris_memory_map.c','kernel/polaris_engine.c','kernel/polaris_vm.c','kernel/polaris_profile.c','kernel/lib.c',
+  '-Ikernel','-Iinclude',*sources,'kernel/polaris_surfaces.c','kernel/polaris_memory_map.c','kernel/polaris_engine.c','kernel/polaris_vm.c','kernel/polaris_profile.c','kernel/polaris_inventory.c','kernel/polaris_memory_plan.c','kernel/lib.c',
   '-Wl,--gc-sections','-o',str(exe)],cwd=root,check=True)
  for case in ([0] if name=='memory-map' else [*range(31),*range(40,60)]):
   subprocess.run([str(exe),str(case)],cwd=root,check=True)

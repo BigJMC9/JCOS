@@ -14,6 +14,8 @@
 #include "polaris_reservation.h"
 #include "polaris_vm.h"
 #include "polaris_engine.h"
+#include "polaris_surfaces.h"
+#include "polaris_pipe_state.h"
 
 #define POLARIS_MMIO_PAGE_COUNT 4U
 #define POLARIS_MMIO_BINDING_CAPACITY 4U
@@ -50,6 +52,8 @@ typedef struct {
     bool memory_mapped;
     bool reservation_mapped;
     bool vm_mapped;
+    bool inventory_prepared;
+    bool pipe_state_prepared;
     bool child_pinned;
     bool access_pinned;
     bool prepared;
@@ -119,6 +123,19 @@ bool polaris_mmio_read_vm_held(PolarisMmioHold*,u64,Process*,u32,u32*);
  * writes, raw addresses or engine-stop/completion authority are exposed. */
 bool polaris_mmio_prepare_engine(PolarisMmioBinding*,const BootInfo*,Process*,u64);
 bool polaris_mmio_read_engine_held(PolarisMmioHold*,u64,Process*,u32,u32*);
+
+/* Explicit diagnostic union of existing selectors. Requires all eleven
+ * engine-inventory RO leaves, no hold and no native/link/reservation mode.
+ * Adds no mappings. VGA uses the already mapped engine page zero. */
+bool polaris_mmio_prepare_inventory(PolarisMmioBinding*,const BootInfo*,Process*,u64);
+/* Explicit RO diagnostic mode over the eleven existing leaves. No promotion,
+ * new page, native opcode, raw address or power transition is available. */
+bool polaris_mmio_prepare_pipe_state(PolarisMmioBinding*,const BootInfo*,Process*,u64);
+bool polaris_mmio_read_pipe_state_held(PolarisMmioHold*,u64,Process*,u32,PolarisPipeStateField,u32*);
+
+/* Fixed display surface/cursor selectors in the four existing RO pipe pages.
+ * Supervised diagnostic binding only; no link/VM/native-write admission. */
+bool polaris_mmio_read_surface_held(PolarisMmioHold*,u64,Process*,u32,u32,u32*);
 
 /* Three optional RO/NX/UC pages for fixed seven-backend/six-frontend DIG fields.
  * No hold during preparation. No device read until an exact retained hold. */

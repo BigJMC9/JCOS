@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "sources": [
+    {
+      "file": "dce_11_2_d.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "sha256": "7f865912129ac67966827035d5a34b4362f8a3156a56e298cb995386ce77a644"
+    },
+    {
+      "file": "dce_11_2_sh_mask.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "sha256": "cd5dde10fcdf14c5355f54dc34c84b7fef30d8864045ae4f5172d7e66beab737"
+    },
+    {
+      "file": "dce_11_2_enum.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_enum.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_enum.h",
+      "sha256": "6e42e75d6bb306d580aeafe22f203cb93c6deff76bf6c5d186dd6d84a7686157"
+    },
+    {
+      "file": "dce_v11_0.c",
+      "path": "drivers/gpu/drm/amd/amdgpu/dce_v11_0.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/dce_v11_0.c",
+      "sha256": "8448608bd8a6b3859fa3582f1dbc639d04f12aaa992ca3ba42a634a8091c6ebc"
+    }
+  ],
+  "scope": "Original 1002:67DF EF/1458:2310 only; kernel diagnostic; six pipes; existing four RO/NX/UC pipe leaves plus two existing memory pages; zero stores",
+  "load_attempts": 272,
+  "samples": 2,
+  "fields_per_pipe": 21,
+  "extra_dwords": [
+    5,
+    8,
+    102,
+    103,
+    105,
+    104
+  ],
+  "read_safety_review": {
+    "classification": "DCE configuration and surface-address registers; not FIFOs, data ports, read-ack interrupt status, index/data pairs or memory contents",
+    "evidence": "Pinned DCE11.2 register/mask/enum definitions; dce_v11_0 show_cursor reads CUR_CONTROL and programs full cursor address and width/height-minus-one; existing 15 fields keep their prior review. Additional surface addresses and size are ordinary configuration words. This is a bounded bring-up assessment, not a vendor guarantee of bus liveness.",
+    "assumptions": [
+      "Operational DCE/GMC domains; unchanged firmware mode; no hotplug/reset/power transition",
+      "Exact original PCI/BAR5/D0 and GOP; independent COM7 control; interrupts and preemption remain enabled",
+      "At most two seconds admission between transactions; cannot time out a stalled bus transaction"
+    ],
+    "not_proven": [
+      "Exclusive VRAM ownership",
+      "A complete inventory of all GPU memory clients",
+      "Stable behavior between or after samples",
+      "Device completion or safe free/reuse"
+    ]
+  },
+  "range_policy": {
+    "graphics": "Only observed linear general/aligned 32-bit, no address translation/color expansion, zero offsets/start; pitch*Y_END*4; both primary and nonzero secondary addresses checked",
+    "cursor": "Conservative maximum 128*128*4 bytes, 40-bit address and installed VRAM bounds; CUR_SIZE reserved bits refused as unresolved",
+    "unsupported": "Preserve raw values and mark pipe unresolved; never silently omit an enabled unsupported resource",
+    "disabled": "Raw values retained; disabled flags are not allocation permission",
+    "allocator_provider": false
+  }
+}

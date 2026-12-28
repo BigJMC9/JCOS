@@ -14,8 +14,8 @@ def main():
     out = args.build_dir.resolve()
     out.mkdir(parents=True, exist_ok=True)
     suites = {
-        "polaris-mmio": ["tools/tests/polaris_mmio_test.c", "kernel/polaris_mmio.c",
-            "kernel/display_probe.c", "kernel/tests/polaris_mmio_plan_test.c", "kernel/physmap.c", "kernel/polaris_engine.c", "kernel/polaris_vm.c", "kernel/polaris_memory_map.c"],
+        "polaris-mmio": ["tools/tests/polaris_mmio_test.c", "kernel/polaris_mmio.c","kernel/polaris_pipe_state.c",
+            "kernel/display_probe.c", "kernel/tests/polaris_mmio_plan_test.c", "kernel/physmap.c", "kernel/polaris_engine.c", "kernel/polaris_vm.c", "kernel/polaris_memory_map.c", "kernel/polaris_surfaces.c", "kernel/polaris_reservation.c"],
         "vmm-device": ["tools/tests/vmm_device_test.c", "kernel/vmm.c"],
         "polaris-live-controller": ["tools/tests/polaris_live_capture_test.c",
             "kernel/polaris_live_capture.c", "kernel/polaris_observation.c", "kernel/polaris_vram.c", "kernel/polaris_plane.c"],

@@ -1,30 +1,33 @@
 #include "polaris_program_gate.h"
 #include "lib.h"
 enum {BEFORE=0,HIGH,LOW,POSTED,BASELINE,POLL,WAIT,DONE};
-static bool init(PolarisProgramGate *g,PolarisProgramPlan *p,bool described) {
+static bool init(PolarisProgramGate *g,PolarisProgramPlan *p,bool described,bool switching,u64 current) {
     if(!g)return false;
     k_memset(g,0,sizeof(*g));
     if(!p || p->consumed)return false;
     p->consumed=true;
     if(p->pipe || !p->gpu_address || (p->gpu_address&255ULL) || p->gpu_address>=(1ULL<<40) ||
-       (!described && p->gpu_address!=0xF400000000ULL) || p->crtc!=0x80410311U)return false;
+       (!described && p->gpu_address!=0xF400000000ULL) || p->crtc!=0x80410311U ||
+       (switching && (!current || (current&255ULL) || current>=(1ULL<<40) || current==p->gpu_address)))return false;
     PolarisPlanePreview preview;
     if(!polaris_plane_preview_init(&preview,p->incarnation,p->observation_id,p->gpu_address,p->pipe,&p->witness))return false;
     for(u32 i=0;i<5;++i)
         if(!polaris_plane_preview_accept(&preview,p->incarnation,p->observation_id,p->tags[i],p->values[i]))return false;
     g->flip=p->witness.values[0][POLARIS_WITNESS_FLIP_CONTROL];
-    g->gpu_address=p->gpu_address;g->crtc=p->crtc;
+    g->gpu_address=p->gpu_address;g->current_gpu_address=switching?current:p->gpu_address;g->crtc=p->crtc;
     g->initialized=true;return true;
 }
-bool polaris_program_gate_init(PolarisProgramGate *g,PolarisProgramPlan *p){return init(g,p,false);}
-bool polaris_program_gate_init_target(PolarisProgramGate *g,PolarisProgramPlan *p){return init(g,p,true);}
+bool polaris_program_gate_init(PolarisProgramGate *g,PolarisProgramPlan *p){return init(g,p,false,false,0);}
+bool polaris_program_gate_init_target(PolarisProgramGate *g,PolarisProgramPlan *p){return init(g,p,true,false,0);}
+bool polaris_program_gate_init_switch(PolarisProgramGate *g,PolarisProgramPlan *p,u64 current){return init(g,p,true,true,current);}
 static bool read_valid(const PolarisProgramGate *g,u32 f,u32 v,bool polling) {
     const u32 taken=POLARIS_GRPH_MODE_UPDATE_TAKEN_MASK|POLARIS_GRPH_SURFACE_UPDATE_TAKEN_MASK;
     const u32 pending=POLARIS_GRPH_MODE_UPDATE_PENDING_MASK|POLARIS_GRPH_SURFACE_UPDATE_PENDING_MASK;
     if(v==~0U)return false;
+    u64 expected=g->state==BEFORE?g->current_gpu_address:g->gpu_address;
     switch(f) {
-    case 0:return v==(u32)g->gpu_address;
-    case 1:return v==(u32)(g->gpu_address>>32);
+    case 0:return v==(u32)expected;
+    case 1:return v==(u32)(expected>>32);
     case 2:return v==g->crtc;
     case 3:return !(v&~(taken|(polling?pending:0U)));
     case 4:return v==g->flip;

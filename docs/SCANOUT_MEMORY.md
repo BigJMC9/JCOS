@@ -344,3 +344,71 @@ Owned/free VRAM, complete live exclusions and scratch placement, programmed GPU
 translations/device completion, independent output/link initialization, new
 modes/boards/monitors, HDMI, hardware reset/DMA isolation and safe reuse remain
 open. CPU teardown is not GPU/DMA quiescence.
+
+
+## Owned backing and independent RAM buffers
+
+`scanout_memory_backing_init_owned()` describes a complete page-aligned range
+already owned by a trusted provider. It does not allocate storage or establish
+VRAM ownership. The backing contains one owned block and starts without a
+permanent device pin. Program-managed mappings use the existing CPU lease:
+pin before the first PTE, retain through failed cleanup, and unpin only after
+verified removal of the complete borrowed mapping.
+
+`scanout_memory_backing_release()` removes metadata only when the owned block
+is live and has no CPU or device pins. The provider may free its physical
+storage after success. A refused release preserves metadata and outstanding
+references. Imported backing remains permanent; quarantined owned backing
+cannot release even after its CPU leases drain. Explicit device pins require
+a provider-specific completion proof before unpinning. A process exit or CPU
+unmap does not supply that proof.
+
+The existing imported GPU binding explicitly refuses owned backing. Neither
+an owned constructor nor a checked CPU mapping admits another GPU address,
+physical mode, device assignment or VRAM range. No physical VRAM provider calls
+the new constructor. Current actual callers allocate ordinary PMM RAM in the
+kernel test and release those pages only after successful metadata retirement.
+
+The host contract tests cover all 64 CPU pin slots, device-pin release refusal,
+wrong owners, immutable failed release, generation reuse at the same physical
+range, stale leases and permanent quarantine. The actual `test polaris-native`
+adds four independent primary/rescue buffer pairs through real Ring3 processes.
+Each pair varies layout/address inputs, renders and checks every pixel, padding
+and guard, faults the primary, retains an intentionally failed exact-unmap
+witness, retries CPU cleanup, renders on the separate reserved rescue buffer,
+and checks stale generations before freeing RAM. Counter-only effectors model
+programming and explicit device retirement; they never touch GPU registers or
+qualify physical device completion. Full CPU resource counts must return to
+baseline. V55's original shared-buffer cases remain present.
+
+V56 software validation passed: 23 host suites, 13 pinned-source audits and
+four final-image QEMU runs, including normal 89/89 and deep 89/89 over 612
+iterations. Both the shared-target and four independent-buffer pairs passed
+in every QEMU configuration. All 27 rootfs files and 21 userspace executables
+match the installed baseline; kernel and ELFs have no runtime relocations.
+The loader fingerprint matches the installed updater. The initial focused
+harness expected the old baud rate; its expectation was corrected to 115200
+and that configuration rerun against the unchanged image. The earlier
+failed harness capture is retained.
+
+Evidence: `build/rx570-buffers-v56/validation.json`. Matched serial-update and
+original-board acceptance passed on 2026-11-30. Installed canonical bundle SHA-256:
+`782b1a643ac3487c796d97911d8cb82c12605ad68e7df5a19b3b513ac1a0b828`.
+The package is 496,467 bytes for a 59,508,472-byte bundle. Serial uses 115200
+8N1; qualification identifies the canonical bundle separately from the local
+QEMU image and does not require USB reflashing.
+
+The actual four independent RAM pairs passed on the Z390, including failed
+unmapping with retained backing, separate fresh rescue, device-pin release
+refusal, stale generations and full CPU resource restoration. The unchanged
+physical path passed native GUI, healthy driver replacement, primary hang with
+GUI active, fresh rescue, GUI reconnection and rescue exception with serial-only
+containment and automatic CPU drain. Four graphical checks and one readable
+unassisted reboot were confirmed. The imported surface retained one permanent
+device pin; CPU pins drained from 2 to 1 to 0. No owned VRAM was allocated.
+
+Hardware evidence: `build/rx570-buffers-v56/hardware/validation.json`. The sealed
+software and all 654 source fingerprints matched after physical execution,
+before three public evidence updates. The physical provider remains restricted
+to the original retained buffer; separate RAM backings do not establish GPU
+address-switching, device completion or UEFI-independent initialization.

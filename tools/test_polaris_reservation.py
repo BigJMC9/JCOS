@@ -8,6 +8,6 @@ r=Path(__file__).resolve().parent.parent;out=a.build_dir.resolve();out.mkdir(par
 exe=out/('polaris-reservation.exe' if os.name=='nt' else 'polaris-reservation')
 subprocess.run([a.cc,'-std=c11','-O2','-Wall','-Wextra','-Werror','-Ikernel','-Iinclude',
  'tools/tests/polaris_reservation_test.c','kernel/tests/polaris_reservation_test.c',
- 'kernel/polaris_reservation.c','kernel/polaris_memory_map.c','kernel/polaris_profile.c',
+ 'kernel/polaris_reservation.c','kernel/polaris_surfaces.c','kernel/polaris_memory_map.c','kernel/polaris_profile.c',
  'kernel/scanout_memory.c','kernel/lib.c','-o',str(exe)],cwd=r,check=True)
 subprocess.run([str(exe)],check=True)

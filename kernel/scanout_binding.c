@@ -28,7 +28,8 @@ static bool same_device(const PciDevice *a,const PciDevice *b){
 }
 bool scanout_binding_valid(const ScanoutBinding *b){
     if(!registered(b) || b->self!=b || !b->child_pinned || !b->owner ||
-        !scanout_memory_backing_valid(b->backing) || !pci_assignment_valid(b->assignment))return false;
+        !scanout_memory_backing_valid(b->backing) || b->backing->arena.origin!=SCANOUT_MEMORY_IMPORTED ||
+        !b->backing->device_pin || !pci_assignment_valid(b->assignment))return false;
     DeviceResource *r=pci_assignment_resource(b->assignment);
     return r && r->id==b->assignment_id && b->owner==pci_assignment_owner_process_id(b->assignment) &&
         pci_assignment_child_count(b->assignment) && same_device(&b->device,pci_assignment_device(b->assignment)) &&
@@ -39,7 +40,8 @@ bool scanout_binding_valid(const ScanoutBinding *b){
 }
 bool scanout_binding_import(ScanoutBinding *b,ScanoutMemoryBacking *backing,PciAssignment *a,
     Process *owner,CapabilityHandle cap,const ScanoutTranslation *t){
-    if(!b || registered(b) || !scanout_memory_backing_valid(backing) || backing->arena.closed ||
+    if(!b || registered(b) || !scanout_memory_backing_valid(backing) ||
+        backing->arena.origin!=SCANOUT_MEMORY_IMPORTED || !backing->device_pin || backing->arena.closed ||
         !translation_valid(t) || t->cpu_base!=backing->physical_base || t->bytes!=backing->bytes ||
         !pci_assignment_authorized(a,owner,cap))return false;
     u32 slot=SCANOUT_BINDING_LIMIT;

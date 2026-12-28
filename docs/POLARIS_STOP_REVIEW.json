@@ -1,0 +1,55 @@
+{
+  "schema_version": 1,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "sources": [
+    {
+      "file": "dce_11_2_d.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "sha256": "7f865912129ac67966827035d5a34b4362f8a3156a56e298cb995386ce77a644"
+    },
+    {
+      "file": "dce_11_2_sh_mask.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "sha256": "cd5dde10fcdf14c5355f54dc34c84b7fef30d8864045ae4f5172d7e66beab737"
+    },
+    {
+      "file": "dce_11_2_enum.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_enum.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_enum.h",
+      "sha256": "6e42e75d6bb306d580aeafe22f203cb93c6deff76bf6c5d186dd6d84a7686157"
+    },
+    {
+      "file": "dce_v11_0.c",
+      "path": "drivers/gpu/drm/amd/amdgpu/dce_v11_0.c",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/amdgpu/dce_v11_0.c",
+      "sha256": "8448608bd8a6b3859fa3582f1dbc639d04f12aaa992ca3ba42a634a8091c6ebc"
+    }
+  ],
+  "scope": "Original RX570 1002:67DF EF/1458:2310; kernel proposal and unlinked Ring3 CPU callback model only",
+  "physical_provider": false,
+  "register_stores_authorized": [],
+  "model_only": {
+    "target_mask": 60,
+    "zero_stores": 4,
+    "maximum_reads": 372,
+    "maximum_admission_calls": 377
+  },
+  "prerequisites_outstanding": [
+    "Power/DPMS/power-gating safety",
+    "Per-target live update/lock state",
+    "Exclusive device and memory-client ownership",
+    "Independent bounded recovery for partial stop",
+    "Device transaction drain/completion"
+  ],
+  "source_assessment": "Linux grph_enable(false) stores zero. crtc_disable first calls DPMS off, then disables graphics, then ATOM power gating; prepare disables ATOM power gating. JA OS joint inventory does not qualify these live-store preconditions.",
+  "limits": [
+    "No physical stop provider or native ABI operation",
+    "CRC and stable samples are not provenance, ownership or current-state witnesses",
+    "V62 replay uses actual surface data with synthetic update witnesses",
+    "Observed zero/readback does not prove device completion or free/reuse",
+    "Other memory clients and all existing planner blockers remain",
+    "Host simulation has no security boundary against malicious callbacks"
+  ]
+}

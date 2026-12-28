@@ -37,7 +37,7 @@ typedef struct {
     u64 size;
     u64 virtual_base;
     vm_flags_t flags;
-    /* Optional trusted retained import. Pins its page-rounded CPU span before
+    /* Optional trusted backing. Pins its page-rounded CPU span before
      * the first PTE; teardown releases only after the final verified unmap. */
     ScanoutMemoryBacking *backing;
 } ProgramBorrowedMappingSpec;

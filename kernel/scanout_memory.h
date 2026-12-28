@@ -57,9 +57,9 @@ bool scanout_memory_quarantine(ScanoutMemoryArena*,u64 id);
 bool scanout_memory_quarantine_arena(ScanoutMemoryArena*);
 bool scanout_memory_destroy(ScanoutMemoryArena*);
 
-/* Retained import for an existing, independently validated physical mapping.
+/* Backing for an existing, independently validated physical mapping.
  * This describes CPU page geometry/cache policy, not GPU translation or free
- * VRAM. Its permanent device pin has deliberately no release operation. The
+ * VRAM. Imported backing has a permanent device pin with no release operation. The
  * caller must serialize all operations (Program uses UP IRQ exclusion).
  * Initialize zeroed, immovable storage; never clear a live backing/lease. */
 typedef struct {
@@ -73,6 +73,14 @@ typedef struct ScanoutMemoryCpuLease {
     u64 arena_id,block,ticket,owner,physical_base,bytes;
 } ScanoutMemoryCpuLease;
 bool scanout_memory_backing_init(ScanoutMemoryBacking*,u64 physical_base,u64 bytes,bool uncached);
+/* Trusted provider only: ownership of the entire range must already exist.
+ * This creates metadata, not storage, a mapping, a device pin or VRAM ownership.
+ * Current callers supply ordinary PMM RAM in actual CPU tests only. */
+bool scanout_memory_backing_init_owned(ScanoutMemoryBacking*,u64 physical_base,u64 bytes,bool uncached);
+/* Metadata only; the provider may release storage AFTER success. Requires an
+ * owned live backing with no CPU or device pins. Imported/quarantined backing
+ * never releases. Failed release preserves metadata and every outstanding pin. */
+bool scanout_memory_backing_release(ScanoutMemoryBacking*);
 bool scanout_memory_backing_valid(const ScanoutMemoryBacking*);
 bool scanout_memory_backing_allows(const ScanoutMemoryBacking*,u64 physical_base,u64 bytes,bool uncached);
 bool scanout_memory_cpu_acquire(ScanoutMemoryBacking*,u64 physical_base,u64 bytes,
@@ -81,6 +89,7 @@ bool scanout_memory_cpu_valid(const ScanoutMemoryCpuLease*,u64 owner);
 /* Call only after every associated CPU alias has actually been removed.
  * Failure preserves the complete lease; it never certifies device completion. */
 bool scanout_memory_cpu_release(ScanoutMemoryCpuLease*,u64 owner);
-/* Closes new aliases, retains backing/device pin; existing CPU leases may drain. */
+/* Permanently quarantines backing and blocks release/new aliases; CPU leases
+ * may drain. This operation is not ordinary owned-backing retirement. */
 bool scanout_memory_backing_close(ScanoutMemoryBacking*);
 #endif

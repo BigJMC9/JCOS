@@ -253,6 +253,154 @@ int main(int argc, char **argv) {
         return 0;
     }
     {
+    /* All six display pipes use existing RO leaves. No mapping or store added. */
+    CHECK(reset());owner.kernel=true;
+    CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+    CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+    PolarisMmioHold sh;u64 sid;u32 sv;
+    CHECK(polaris_mmio_hold_acquire(&sh,&b,b.identity,&owner,&sid));
+    for(u32 pipe=0;pipe<6;++pipe)for(u32 field=0;field<POLARIS_SURFACE_FIELDS;++field){
+        u32 offset;CHECK(polaris_surfaces_offset(pipe,field,0x40000,&offset));
+        u32 slot=0;while(slot<4 && b.plan.page_offsets[slot]!=(offset&~0xFFFU))++slot;
+        CHECK(slot<4 && polaris_mmio_read_surface_held(&sh,sid,&owner,pipe,field,&sv) && sv==load_value);
+        CHECK(load_address==b.virtual_base+slot*VM_PAGE_SIZE+(offset&0xFFFU));
+    }
+    CHECK(load_calls==126 && map_calls==6 && !store_calls);
+    for(u32 bad=0;bad<17;++bad){
+        Leaf saved=leaves[0];
+        if(bad==0)exited=true;if(bad==1)wrong_context=true;
+        if(bad==2)assignment.state=PCI_ASSIGNMENT_QUARANTINED;
+        if(bad==3)assignment.dma_gate_active=true;if(bad==4)load_interrupts=false;
+        if(bad==5)leaves[0].flags|=VM_WRITE;if(bad==6)leaves[0].flags|=VM_USER;
+        if(bad==7)++leaves[0].frame;if(bad==8)b.supervised=false;
+        if(bad==9)b.memory_mapped=false;if(bad==10)b.vm_mapped=true;
+        if(bad==11)b.reservation_mapped=true;if(bad==12)b.link_mapped_pages=3;
+        sv=~0U;CHECK(!polaris_mmio_read_surface_held(&sh,sid+(bad==13),bad==14?(Process*)1:&owner,
+            bad==15?6:0,bad==16?POLARIS_SURFACE_FIELDS:POLARIS_SURFACE_CURSOR_CONTROL,&sv) && !sv && load_calls==126);
+        leaves[0]=saved;exited=wrong_context=false;assignment.state=PCI_ASSIGNMENT_ASSIGNED;
+        assignment.dma_gate_active=false;load_interrupts=true;b.supervised=b.memory_mapped=true;
+        b.vm_mapped=b.reservation_mapped=false;b.link_mapped_pages=0;
+    }
+    CHECK(!polaris_mmio_cleanup(&b) && !unmap_calls);
+    CHECK(polaris_mmio_close(&b) && !polaris_mmio_read_surface_held(&sh,sid,&owner,0,0,&sv));
+    CHECK(polaris_mmio_hold_release(&sh,sid) && polaris_mmio_cleanup(&b) && empty());
+    load_calls=0;
+    puts("PASS: six-pipe surface/cursor selectors;126 exact RO routes;17 identity/context/owner/leaf/mode refusals;no new PTEs or stores;held cleanup;RAM doubles only.");
+    }
+    {
+    /* Explicit joint inventory: no new leaves or native-write admission. */
+    CHECK(reset());owner.kernel=true;load_calls=0;
+    CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+    CHECK(!polaris_mmio_prepare_inventory(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_inventory(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_inventory(&b,&boot,&owner,b.identity+1));
+    CHECK(!polaris_mmio_prepare_inventory(&b,&boot,(Process*)1,b.identity));
+    PolarisMmioHold ih;u64 iid;u32 iv;
+    CHECK(polaris_mmio_hold_acquire(&ih,&b,b.identity,&owner,&iid));
+    CHECK(!polaris_mmio_read_surface_held(&ih,iid,&owner,0,0,&iv));
+    CHECK(!polaris_mmio_read_reservation_held(&ih,iid,&owner,0,&iv));
+    CHECK(!polaris_mmio_prepare_inventory(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_hold_release(&ih,iid));
+    CHECK(polaris_mmio_prepare_inventory(&b,&boot,&owner,b.identity));
+    CHECK(map_calls==11 && !load_calls && !store_calls && b.inventory_prepared);
+    CHECK(!polaris_mmio_prepare_inventory(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_hold_acquire(&ih,&b,b.identity,&owner,&iid));
+    for(u32 pipe=0;pipe<6;++pipe)for(u32 f=0;f<POLARIS_SURFACE_FIELDS;++f){
+        u32 offset;CHECK(polaris_surfaces_offset(pipe,f,0x40000,&offset));
+        u32 slot=0;while(slot<4 && b.plan.page_offsets[slot]!=(offset&~0xFFFU))++slot;
+        CHECK(polaris_mmio_read_surface_held(&ih,iid,&owner,pipe,f,&iv));
+        CHECK(load_address==b.virtual_base+slot*VM_PAGE_SIZE+(offset&0xFFFU));
+    }
+    CHECK(polaris_mmio_read_reservation_held(&ih,iid,&owner,0,&iv));
+    CHECK(load_address==b.virtual_base+11*VM_PAGE_SIZE+0x330);
+    CHECK(polaris_mmio_read_reservation_held(&ih,iid,&owner,1,&iv));
+    CHECK(load_address==b.virtual_base+0xD74);
+    CHECK(load_calls==128 && map_calls==11 && !store_calls);
+    for(u32 bad=0;bad<8;++bad){
+        Leaf saved=leaves[7];
+        if(bad==0)b.vm_mapped=false;if(bad==1)b.engine_mapped_pages=3;
+        if(bad==2)b.reservation_mapped=true;if(bad==3)b.link_mapped_pages=1;
+        if(bad==4)b.supervised=false;if(bad==5)leaves[7].flags|=VM_WRITE;
+        if(bad==6)leaves[7].flags|=VM_USER;if(bad==7)leaves[7].frame++;
+        CHECK(!polaris_mmio_read_reservation_held(&ih,iid,&owner,0,&iv) && !iv && load_calls==128);
+        if(bad<5)CHECK(!polaris_mmio_read_surface_held(&ih,iid,&owner,0,0,&iv) && !iv && load_calls==128);
+        leaves[7]=saved;b.vm_mapped=true;b.engine_mapped_pages=4;b.reservation_mapped=false;b.link_mapped_pages=0;b.supervised=true;
+    }
+    native_scanout=FRAMEBUFFER_SCANOUT_RETIRED;CHECK(!polaris_mmio_enable_rebind(&ih,iid));native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;
+    CHECK(!polaris_mmio_cleanup(&b) && !unmap_calls);
+    CHECK(polaris_mmio_close(&b) && !polaris_mmio_read_reservation_held(&ih,iid,&owner,0,&iv));
+    CHECK(polaris_mmio_hold_release(&ih,iid));
+    fail_unmap=2;CHECK(!polaris_mmio_cleanup(&b) && b.engine_mapped_pages==3);
+    fail_unmap=0;CHECK(polaris_mmio_cleanup(&b) && empty() && !store_calls);
+    puts("PASS: explicit joint read mode;eleven existing RO leaves;128 surface/VGA routes;mode/leaf refusals;held and partial cleanup;no native promotion.");
+    load_calls=0;
+    }
+    {
+    /* Explicit pipe-state mode: power triples use existing engine page zero. */
+    CHECK(reset());owner.kernel=true;load_calls=0;
+    CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));
+    CHECK(!polaris_mmio_prepare_pipe_state(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_location(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_memory(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_vm(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_engine(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_pipe_state(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_prepare_inventory(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_pipe_state(&b,&boot,&owner,b.identity+1));
+    CHECK(!polaris_mmio_prepare_pipe_state(&b,&boot,(Process*)1,b.identity));
+    PolarisMmioHold ph;u64 pid;u32 pv;
+    CHECK(polaris_mmio_hold_acquire(&ph,&b,b.identity,&owner,&pid));
+    CHECK(!polaris_mmio_read_pipe_state_held(&ph,pid,&owner,0,0,&pv) && !pv && !load_calls);
+    CHECK(!polaris_mmio_prepare_pipe_state(&b,&boot,&owner,b.identity));
+    CHECK(polaris_mmio_hold_release(&ph,pid));
+    CHECK(polaris_mmio_prepare_pipe_state(&b,&boot,&owner,b.identity));
+    CHECK(!polaris_mmio_prepare_pipe_state(&b,&boot,&owner,b.identity));
+    CHECK(map_calls==11 && !load_calls && !store_calls);
+    CHECK(polaris_mmio_hold_acquire(&ph,&b,b.identity,&owner,&pid));
+    const u32 bases[6]={0x1A00,0x1C00,0x1E00,0x4000,0x4200,0x4400};
+    for(u32 pipe=0;pipe<6;++pipe)for(u32 f=0;f<7;++f){
+        u32 offset=f<3?0xB00+12*pipe+4*f:4*(bases[pipe]+(f==3?0x19C:f==4?0:f==5?0x66:0x11));
+        u32 slot=11;
+        if(f>=3){slot=0;while(slot<4 && b.plan.page_offsets[slot]!=(offset&~0xFFFU))++slot;CHECK(slot<4);}
+        CHECK(polaris_mmio_read_pipe_state_held(&ph,pid,&owner,pipe,(PolarisPipeStateField)f,&pv) && pv==load_value);
+        CHECK(load_address==b.virtual_base+slot*VM_PAGE_SIZE+(offset&0xFFFU));
+    }
+    CHECK(load_calls==42 && map_calls==11 && !store_calls);
+    for(u32 bad=0;bad<24;++bad){
+        Leaf saved=leaves[7];
+        if(bad==0)exited=true;if(bad==1)wrong_context=true;
+        if(bad==2)assignment.state=PCI_ASSIGNMENT_QUARANTINED;
+        if(bad==3)assignment.dma_gate_active=true;if(bad==4)load_interrupts=false;
+        if(bad==5)leaves[7].flags|=VM_WRITE;if(bad==6)leaves[7].flags|=VM_USER;
+        if(bad==7)++leaves[7].frame;if(bad==8)b.supervised=false;
+        if(bad==9)b.location_mapped=false;if(bad==10)b.memory_mapped=false;
+        if(bad==11)b.vm_mapped=false;if(bad==12)b.reservation_mapped=true;
+        if(bad==13)b.link_mapped_pages=1;if(bad==14)b.rebind_enabled=true;
+        if(bad==15)b.inventory_prepared=false;if(bad==16)b.pipe_state_prepared=false;
+        if(bad==17)b.engine_mapped_pages=3;
+        if(bad==23)leaves[7].flags&=~VM_DEVICE;
+        pv=~0U;CHECK(!polaris_mmio_read_pipe_state_held(&ph,pid+(bad==18),bad==19?(Process*)1:&owner,
+            bad==20?6:0,(PolarisPipeStateField)(bad==21?7:bad==22?~0U:0),&pv) && !pv && load_calls==42);
+        leaves[7]=saved;exited=wrong_context=false;assignment.state=PCI_ASSIGNMENT_ASSIGNED;
+        assignment.dma_gate_active=false;load_interrupts=true;b.supervised=b.location_mapped=b.memory_mapped=b.vm_mapped=true;
+        b.reservation_mapped=b.rebind_enabled=false;b.link_mapped_pages=0;
+        b.inventory_prepared=b.pipe_state_prepared=true;b.engine_mapped_pages=4;
+    }
+    native_scanout=FRAMEBUFFER_SCANOUT_RETIRED;CHECK(!polaris_mmio_enable_rebind(&ph,pid));native_scanout=FRAMEBUFFER_SCANOUT_FIRMWARE;
+    CHECK(!polaris_mmio_cleanup(&b) && !unmap_calls);
+    CHECK(polaris_mmio_close(&b) && !polaris_mmio_read_pipe_state_held(&ph,pid,&owner,0,0,&pv));
+    CHECK(polaris_mmio_hold_release(&ph,pid));
+    fail_unmap=2;CHECK(!polaris_mmio_cleanup(&b) && b.engine_mapped_pages==3);
+    fail_unmap=0;CHECK(polaris_mmio_cleanup(&b) && empty() && !store_calls);
+    puts("PASS: pipe-state mode;42 independently calculated RO routes;24 context/selector/mode/leaf refusals;eleven existing leaves;held/partial cleanup;no RW promotion or stores.");
+    load_calls=0;
+    }
+    {
     /* Engine observation pages: no engine mutation or completion grant. */
     CHECK(reset());owner.kernel=true;
     CHECK(polaris_mmio_prepare_supervised(&b,&boot,&assignment,17));

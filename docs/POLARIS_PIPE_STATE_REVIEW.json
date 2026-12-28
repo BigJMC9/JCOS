@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "upstream_commit": "adc218676eef25575469234709c2d87185ca223a",
+  "sources": [
+    {
+      "file": "dce_11_2_d.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_d.h",
+      "sha256": "7f865912129ac67966827035d5a34b4362f8a3156a56e298cb995386ce77a644"
+    },
+    {
+      "file": "dce_11_2_sh_mask.h",
+      "path": "drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "url": "https://raw.githubusercontent.com/torvalds/linux/adc218676eef25575469234709c2d87185ca223a/drivers/gpu/drm/amd/include/asic_reg/dce/dce_11_2_sh_mask.h",
+      "sha256": "cd5dde10fcdf14c5355f54dc34c84b7fef30d8864045ae4f5172d7e66beab737"
+    }
+  ],
+  "scope": "Original RX570 1002:67DF EF/1458:2310 only; diagnostic supervisor semantic loads; existing RO/NX/UC pages",
+  "load_attempts": 84,
+  "admission_calls": 85,
+  "sample_words": 42,
+  "software_admission_seconds": 2,
+  "schedule": "Twice: six PG_CONFIG/PG_ENABLE/PG_STATUS triples, then six CRTC/GRPH_ENABLE/CUR_CONTROL/GRPH_UPDATE quadruples",
+  "new_register_stores": [],
+  "new_mappings": [],
+  "power_on_encoding_qualified": false,
+  "requirements_cleared": [],
+  "physical_stop_provider": false,
+  "safety_assumptions": [
+    "Operational inherited DCE register domains",
+    "No reset,power transition or hotplug",
+    "Independent serial control;interrupts/preemption available",
+    "Software admission is not a bus-transaction timeout"
+  ],
+  "read_assessment": "PG_CONFIG and PG_ENABLE are ordinary control/configuration words; PG_STATUS exposes FSM/debug/requested/desired power status. The selected fields are not the adjacent interrupt,FIFO,index/data or power-transition command registers. Pinned definitions do not prove bus-access safety under arbitrary power state.",
+  "masks": {
+    "power_config_known": 1,
+    "power_enable_known": 1,
+    "power_status_reserved": 201326592,
+    "update_busy": 65541,
+    "update_reviewed_subset": 65551
+  },
+  "limits": [
+    "PGFSM/debug codes reported raw;no on/off encoding or safe-store qualification",
+    "Other documented GRPH_UPDATE bits are outside the reviewed subset,not reserved silicon bits",
+    "One observation window,not atomic;matching samples do not prove stability between reads",
+    "No power change,exclusive ownership,complete memory-client containment,drain or allocation/reuse authority",
+    "All five stop requirements retained;old inventory342/native ABI/write recipes unchanged"
+  ]
+}

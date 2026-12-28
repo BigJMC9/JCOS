@@ -10,4 +10,8 @@ int polaris_user_program(const PolarisUserProgramIo *io,JcosU32 flip,JcosU32 *fr
 /* Expected target comes from immutable startup configuration. This describes
  * the same-buffer address sequence, never a caller-selected register grant. */
 int polaris_user_program_target(const PolarisUserProgramIo*,JcosU64 gpu_address,JcosU32 flip,JcosU32 *frame_delta);
+/* Staged transition: validate the current address before writing the immutable
+ * destination. Readback/frame progress does not prove old storage may be freed. */
+int polaris_user_program_switch(const PolarisUserProgramIo*,JcosU64 current_gpu_address,
+    JcosU64 destination_gpu_address,JcosU32 flip,JcosU32 *frame_delta);
 #endif

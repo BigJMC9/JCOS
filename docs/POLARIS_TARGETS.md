@@ -116,3 +116,116 @@ scope. Physical admission remains the original board, monitor, inherited mode
 and retained framebuffer. Independent framebuffer ownership, complete live
 exclusions/scratch placement, GPU mapping and completion/reuse contracts remain
 prerequisites for a physical allocation.
+
+
+## Independent primary and rescue backing
+
+The next allocation step uses the owned-backing contract in
+[scanout memory](SCANOUT_MEMORY.md#owned-backing-and-independent-ram-buffers).
+Four additional actual Ring3 cases reserve distinct PMM allocations for primary
+and rescue before the primary runs. The primary never maps the rescue buffer;
+its rendering and fault leave the complete rescue allocation unchanged. Fresh
+rescue programming/rendering uses its own expected address and backing.
+
+Failed exact CPU unmapping must retain the backing pin. Successful CPU teardown
+still cannot release a block with an outstanding modeled device reference.
+Metadata and physical pages release only after those separate obligations end;
+reusing the same metadata/range produces new identities and refuses old leases.
+The test checks both independent images and all guards before freeing storage.
+These cases use ordinary RAM and counter-only programming, with no physical
+VRAM provider or new GPU operation. The sole qualified physical target is
+unchanged. V56 software passed 23 host suites, 13 pinned-source audits and four
+QEMU runs (normal 89/89; deep 89/89/612). The independent pairs passed in every
+configuration. All 27 payload files/21 userspace ELFs match the installed base;
+loader compatibility and relocation checks passed. Matched serial-update and
+original-board acceptance passed on 2026-11-30 under `build/rx570-buffers-v56`.
+
+The four independent RAM pairs passed on hardware, alongside the unchanged
+physical native GUI/replacement/primary hang/fresh rescue/reconnection/rescue
+exception and serial-containment path. The operator confirmed `NATIVE56`,
+`RSTART56`, the blue rescue banner, `RECON56` and a readable unassisted reboot.
+Physical execution used 120 register loads and four existing plane-address
+stores. Primary programming needed two polls; rescue needed one, both within
+the unchanged 64-poll limit. These remain same-buffer rebinds. The separate
+test backings use counter-only effectors and perform no GPU operations.
+
+The 496,467-byte compatible update was installed over COM7 at 115200 8N1.
+Another loader boot independently verified canonical bundle SHA-256
+`782b1a643ac3487c796d97911d8cb82c12605ad68e7df5a19b3b513ac1a0b828`
+before the host baseline advanced. The old baseline is preserved. No USB flash
+was needed; the local QEMU image is not the installed bundle identity.
+Evidence: `build/rx570-buffers-v56/hardware/validation.json`.
+The final state is a fresh firmware monitor, stage 0, power ready, CPU pins 0,
+permanent device pin 1 and COM7 released. Physical VRAM ownership, translations,
+buffer switching/completion and independent output initialization remain open.
+
+## Staged address transitions
+
+The staged driver can validate a current address distinct from its immutable
+destination. `polaris_driver_program_switch()` accepts only a described target;
+the existing qualified entry keeps its same-buffer gate. The additive private
+`SWITCH` operation carries the kernel-selected current address. Startup still
+fixes the destination, and the broker checks both independently. Existing
+`EXECUTE` messages retain their original shape and behavior.
+
+The Ring3 sequence checks the current low/high words, CRTC, update, flip and
+frame fields before either store. It then writes destination high/low words,
+checks posted destination readback and observes destination state and bounded
+frame progress. The kernel gate enforces each request, payload, sequence and
+completion independently. Both entries share the driver's one attempt;
+malformed, interrupted or ambiguous conversations cannot replay as another
+operation. The 64-poll and message budgets are unchanged. Successful readback
+does not retire the source buffer's device references.
+
+The four independent owned-RAM pairs now use one shared address model through
+current-to-primary-to-rescue transitions. The rescue destination is pinned
+before its first modeled store. The old primary backing stays device-pinned
+after CPU teardown and after rescue completion, until explicit modeled
+retirement. A wrong current address in a fresh actual Ring3 process refuses
+before stores while both buffers and read-only aliases remain intact. Rendering,
+pixel/padding/guard checks, failed CPU cleanup, stale generations and full
+resource restoration remain required.
+
+These are ordinary RAM and counter-only effectors. The physical MMIO provider
+and sole original board profile have no new caller, offset or write grant.
+No physical GPU address switch, VRAM allocation, DMA completion or independent
+mode initialization follows from the staged operation.
+
+
+V57 software validation passed: 23 host suites, 13 pinned-source audits and four
+final-image QEMU configurations (normal 89/89; deep 89/89 over 612 iterations).
+All 65 registry entries remain present. Every configuration observed the actual
+Ring3 distinct-address RAM transitions and wrong-current refusal. The initial
+concurrent deep boot lost its monitor command after a shell transaction failure,
+before graphics tests; its raw capture is retained. An isolated deep run passed
+on the unchanged image. The cause of that initial shell failure is unresolved.
+Only primary/rescue ELFs changed: 25/27 rootfs files and 19/21 user ELFs match
+the installed base; all kernel/user ELFs are relocation-free. Loader compatibility,
+boot11/native6/ROM5 and the physical MMIO/profile/binding remain unchanged.
+Evidence: `build/rx570-switch-v57/validation.json`. Compatible serial installation
+and matched original-board graphics/recovery acceptance are pending. The
+453,200-byte update targets canonical bundle SHA-256
+`e71055fbbaae8ad931ab68bb19c6cb5e3a31cb7fa2869727d77447205fffbae5`.
+The local QEMU image is a separate artifact; no USB reflash is needed.
+
+V57 matched original-board acceptance passed on 2026-12-01. Serial commit/boot
+and a separate loader boot verified the target canonical bundle before the host
+baseline advanced; the old snapshot is preserved. Six DATA retransmissions
+recovered without error replies. The actual Ring3 tests passed all four RAM
+transitions, wrong-current refusal, retained source pins and full CPU baselines.
+The physical path passed GUI launch, healthy replacement, active-GUI primary
+hang/fresh rescue, reconnection, rescue exception/serial containment and automatic
+CPU drain. The operator confirmed `NATIVE57`, `RSTART57`, blue rescue output,
+`RECON57` and one readable unassisted reboot.
+
+Evidence: `build/rx570-switch-v57/hardware/validation.json`. Ten graphics sessions
+contain 66 requests and 70,109 RX/777 TX bytes, all in exact response spans.
+Physical execution used 120 loads and four existing plane-address stores:
+primary 46 preflight/20 programming reads over two polls; rescue 40/14 over
+one poll. These remain same-buffer operations. No physical caller used SWITCH.
+All 1,765 software files and 654 source fingerprints matched after execution,
+before two public evidence updates; the other 652 inputs and production code
+remain unchanged. Final state: fresh firmware monitor, stage 0, power ready,
+CPU pins 0/permanent device pin 1; COM7 released. Inter-session gaps and USB
+byte readback are excluded. Physical VRAM ownership, GPU address switching and
+completion, and independent output initialization remain open.

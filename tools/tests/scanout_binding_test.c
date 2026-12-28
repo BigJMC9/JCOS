@@ -28,7 +28,7 @@ bool capability_lookup_rights(const CapabilityTable *t,CapabilityHandle h,Capabi
     *out=caps[h];return true;
 }
 static void revoke(CapabilityHandle h){CHECK(h<64 && caps[h] && caps[h]->capability_refs);--caps[h]->capability_refs;caps[h]=0;}
-static ScanoutMemoryBacking backing,other,more[32];
+static ScanoutMemoryBacking backing,other,owned,more[32];
 static ScanoutBinding binding,unused,copy,full[32];
 static PciAssignment assignment,second;
 static const ScanoutTranslation golden={0x50000000,0xF400000000,0x300000,0x50000000,0xF400000000,0x10000000};
@@ -41,6 +41,10 @@ int main(void){
     CHECK(pci_assignment_claim_supervised(&second,&second_cap));
     CHECK(scanout_memory_backing_init(&backing,golden.cpu_base,golden.bytes,true));
     CHECK(scanout_memory_backing_init(&other,golden.cpu_base,golden.bytes,true));
+    CHECK(scanout_memory_backing_init_owned(&owned,golden.cpu_base,golden.bytes,true));
+    CHECK(!scanout_binding_import(&unused,&owned,&assignment,&owner,cap,&golden));
+    CHECK(empty(&unused,sizeof(unused)) && !pci_assignment_child_count(&assignment));
+    CHECK(scanout_memory_backing_release(&owned));
     CHECK(!scanout_binding_valid(0) && !scanout_binding_valid((const ScanoutBinding*)1));
     CHECK(!scanout_binding_close(0) && !scanout_binding_close(&unused));
     CHECK(!scanout_binding_import(&unused,&backing,&assignment,&owner,0,&golden));
