@@ -18,6 +18,15 @@ the entry point for building and running JCOS.
 | [USB host support profile](USB_HOST_V1.md) | Supported xHCI keyboard topology, diagnostics and limits. |
 | [Versioning](VERSIONING.md) | Public release labels, unreleased source references and interface compatibility. |
 
+For staged Polaris bring-up, see [scanout memory](SCANOUT_MEMORY.md) and
+[staged framebuffer targets](POLARIS_TARGETS.md) for backing and binding
+contracts; [surface capture](POLARIS_SURFACES.md), [joint inventory](POLARIS_INVENTORY.md),
+and [pipe state](POLARIS_PIPE_STATE.md) for diagnostics and their qualification
+records; and [memory exclusions](POLARIS_MEMORY_PLAN.md) and
+[stopped-plane preparation](POLARIS_STOP.md) for planning and CPU-only checks.
+These pages do not establish live VRAM ownership or qualify a physical stop
+operation.
+
 Keep one maintained reference per topic. Update the owning reference when a
 contract changes, and link to it from overview pages instead of copying its
 full details. Use Git history for superseded text rather than adding numbered
